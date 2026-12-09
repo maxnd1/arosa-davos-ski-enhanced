@@ -1609,19 +1609,7 @@ function carrierGeometries() {
     t.box(0, 0, 0, 1.05, 0.06, 0.06, '#c9ccd0'); for (const sd of [-1, 1]) t.box(sd * 0.3, -0.02, 0, 0.38, 0.09, 0.09, '#222');
     G.tbar = { frame: f.geometry(), pole: p.geometry(), cross: t.geometry() };
   }
-  { // two seated riders (tinted jackets via instance colour)
-    const r = new Builder();
-    for (const x of [-0.9, 0.3]) {
-      r.box(x, -2.6, 0.0, 0.34, 0.18, 0.32, '#22262d');
-      for (const s of [-0.09, 0.09]) { r.box(x + s, -2.6, 0.25, 0.13, 0.13, 0.46, '#22262d'); r.box(x + s, -2.88, 0.47, 0.12, 0.46, 0.12, '#22262d'); r.box(x + s, -3.12, 0.56, 0.12, 0.15, 0.3, '#d8d8d8'); r.box(x + s, -3.2, 0.72, 0.08, 0.03, 1.6, '#30343a'); }
-      r.box(x, -2.28, -0.12, 0.4, 0.52, 0.26, '#ffffff');
-      for (const s of [-0.24, 0.24]) r.box(x + s, -2.38, 0.12, 0.11, 0.11, 0.42, '#ffffff');
-      r.geo(PROTO.sph, mtx(x, -1.9, -0.08, 0.12, 0.12, 0.12), C('#e2b08c'));
-      r.geo(PROTO.sph, mtx(x, -1.86, -0.1, 0.135, 0.12, 0.14), C('#ffffff'));
-      r.box(x, -1.88, 0.05, 0.2, 0.06, 0.04, '#ff8a1a');
-    }
-    G.riders = r.geometry();
-  }
+  G.riders = riderGeometry(2); G.ridersNear = riderGeometry(1);   // two skiers sitting on the chair (white jackets and helmets: the instance colour tints them)
   return G;
 }
 let CG, carriers;
@@ -1632,7 +1620,7 @@ function buildCarriers() {
   const glassMat = new THREE.MeshLambertMaterial({ color: '#3a4a5a', transparent: true, opacity: 0.55, depthWrite: false });
   const mk = (geo, mat, n, colored) => { const m = new THREE.InstancedMesh(geo, mat, n); if (colored) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); m.castShadow = false; m.frustumCulled = false; m.count = 0; scene.add(m); return m; };
   carriers = {
-    chairFrame: mk(CG.chair.frame, lam(), MAXC.chair), chairColor: mk(CG.chair.color, lam(), MAXC.chair, true), riders: mk(CG.riders, lam(), MAXC.chair, true),
+    chairFrame: mk(CG.chair.frame, lam(), MAXC.chair), chairColor: mk(CG.chair.color, lam(), MAXC.chair, true), riders: mk(CG.riders, riderMaterial(), MAXC.chair, true), ridersNear: mk(CG.ridersNear, riderMaterial(), 300, true),
     gonFrame: mk(CG.gondola.frame, lam(), MAXC.gondola), gonColor: mk(CG.gondola.color, lam(), MAXC.gondola, true), gonGlass: mk(CG.gondola.glass, glassMat, MAXC.gondola),
     ccFrame: mk(CG.cablecar.frame, lam(), MAXC.cablecar), ccColor: mk(CG.cablecar.color, lam(), MAXC.cablecar, true), ccGlass: mk(CG.cablecar.glass, glassMat, MAXC.cablecar),
     fcFrame: mk(CG.funicular.frame, lam(), MAXC.funicular), fcColor: mk(CG.funicular.color, lam(), MAXC.funicular, true), fcGlass: mk(CG.funicular.glass, glassMat, MAXC.funicular),
@@ -1691,7 +1679,7 @@ function updateCarriers(t0, dt) {
   const cx = camera.position.x, cz = camera.position.z;
   // view distances: chairs/T-bars are a few pixels beyond ~1.6 km, riders beyond ~500 m, gondola cabins beyond ~2.2 km
   const VIS = { chair: 1600 * 1600, tbar: 900 * 900, gondola: 2200 * 2200 }, RIDER = 500 * 500;
-  const n = { chair: 0, gondola: 0, cablecar: 0, tbar: 0, riders: 0, funicular: 0 };
+  const n = { chair: 0, gondola: 0, cablecar: 0, tbar: 0, riders: 0, ridersNear: 0, funicular: 0 };
   const C_ = carriers;
   const put = (mesh, i, yaw, x, y, z, sy = 1) => { _cq.setFromAxisAngle(_up, yaw); if (SWAY.k > 0.004) _cq.multiply(_swq.setFromAxisAngle(_swAx, SWAY.k * (Math.sin(liftClock * 1.1 + i * 2.3) + 0.6 * Math.sin(liftClock * 2.7 + i)))); _cs.set(1, sy, 1); _cm.compose(_cp.set(x, y, z), _cq, _cs); mesh.setMatrixAt(i, _cm); };
   for (const l of nearLifts) {
@@ -1733,7 +1721,7 @@ function updateCarriers(t0, dt) {
       if (type === 'chair') {
         if (n.chair >= MAXC.chair) break; const i = n.chair++; if (LIFTX.chairBubble) LIFTX.chairBubble[i] = l.bubble;
         put(C_.chairFrame, i, yaw, x, y, z); put(C_.chairColor, i, yaw, x, y, z); C_.chairColor.setColorAt(i, l.cColor);
-        if (s < l.len && d2 < RIDER && hash(l.idx, c, 11) < 0.45) { const r = n.riders++; put(C_.riders, r, yaw, x, y, z); _jc.setHSL(hash(l.idx, c, 12), 0.65, 0.5); C_.riders.setColorAt(r, _jc); }
+        if (s < l.len && d2 < RIDER && hash(l.idx, c, 11) < 0.45) { const nr = d2 < 140 * 140 && n.ridersNear < 300, M_ = nr ? C_.ridersNear : C_.riders, r = nr ? n.ridersNear++ : n.riders++; M_.setMatrixAt(r, _cm); _jc.setHSL(hash(l.idx, c, 12), 0.65, 0.5); M_.setColorAt(r, _jc); }
       } else if (type === 'gondola') {
         if (n.gondola >= MAXC.gondola) break; const i = n.gondola++; if (LIFTX.gonNum) LIFTX.gonNum[i] = c;
         put(C_.gonFrame, i, yaw, x, y, z); put(C_.gonColor, i, yaw, x, y, z); put(C_.gonGlass, i, yaw, x, y, z);
@@ -1746,7 +1734,7 @@ function updateCarriers(t0, dt) {
     }
   }
   const fin = (m, c) => { m.count = c; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; };
-  fin(C_.chairFrame, n.chair); fin(C_.chairColor, n.chair); fin(C_.riders, n.riders);
+  fin(C_.chairFrame, n.chair); fin(C_.chairColor, n.chair); fin(C_.riders, n.riders); fin(C_.ridersNear, n.ridersNear);
   fin(C_.gonFrame, n.gondola); fin(C_.gonColor, n.gondola); fin(C_.gonGlass, n.gondola);
   fin(C_.ccFrame, n.cablecar); fin(C_.ccColor, n.cablecar); fin(C_.ccGlass, n.cablecar);
   fin(C_.fcFrame, n.funicular); fin(C_.fcColor, n.funicular); fin(C_.fcGlass, n.funicular);
@@ -2220,20 +2208,10 @@ function makeRig() {
     const knee = new THREE.Group(); knee.position.y = -0.46; hip.add(knee);
     const ankle = new THREE.Group(); ankle.position.y = -0.46; knee.add(ankle);
     // ski boot: a shared shell and sole, plus three cuff shapes (the wardrobe shows one of them)
-    mesh(bootShellGeo(), mats.boot, ankle);                                                              // shaped shell: heel, instep, toe box
-    mesh(new THREE.BoxGeometry(0.12, 0.024, 0.34).translate(0, -0.148, 0.045), mats.bootDark, ankle);   // sole
-    mesh(new THREE.BoxGeometry(0.124, 0.03, 0.05).translate(0, -0.125, 0.205), mats.bootDark, ankle); mesh(new THREE.BoxGeometry(0.11, 0.03, 0.045).translate(0, -0.125, -0.11), mats.bootDark, ankle);   // toe and heel lugs
-    mesh(new THREE.BoxGeometry(0.126, 0.04, 0.012).translate(0, -0.03, 0.155), mats.accent, ankle);    // power strap buckle on the instep
-    const bk = (set, y, z, w = 0.128) => vr(V.boot, set, mesh(new THREE.BoxGeometry(w, 0.012, 0.028), mats.accent, ankle, 0, y, z));
-    vr(V.boot, 'allmtn', mesh(cap(0.074, 0.12).translate(0, 0.06, -0.005), mats.boot, ankle)).scale.set(1, 1, 1.22);   // all-mountain: medium cuff, three buckles
+    // the shell, the sole and the three cuffs are smooth single pieces (naturalRig); straps and buckles sit on them
     vr(V.boot, 'allmtn', mesh(new THREE.CylinderGeometry(0.079, 0.079, 0.035, 14, 1, true).translate(0, 0.15, -0.005), mats.accent, ankle)).scale.set(1, 1, 1.22);
-    for (const [y, z] of [[0.09, 0.07], [0.03, 0.085], [-0.04, 0.12]]) bk('allmtn', y, z);
-    vr(V.boot, 'race', mesh(cap(0.078, 0.17).translate(0, 0.085, -0.008), mats.boot, ankle)).scale.set(1, 1, 1.2);        // race: tall stiff cuff, four buckles
     vr(V.boot, 'race', mesh(new THREE.CylinderGeometry(0.083, 0.083, 0.04, 14, 1, true).translate(0, 0.225, -0.008), mats.accent, ankle)).scale.set(1, 1, 1.2);
-    for (const [y, z] of [[0.17, 0.062], [0.1, 0.078], [0.03, 0.095], [-0.04, 0.122]]) bk('race', y, z, 0.136);
-    vr(V.boot, 'free', mesh(cap(0.07, 0.07).translate(0, 0.04, -0.005), mats.boot, ankle)).scale.set(1, 1, 1.2);          // freestyle: soft and short, two big buckles
     vr(V.boot, 'free', mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.03, 14, 1, true).translate(0, 0.115, -0.005), mats.accent, ankle)).scale.set(1, 1, 1.2);
-    for (const [y, z] of [[0.06, 0.075], [-0.01, 0.105]]) bk('free', y, z, 0.12);
     // ski with bindings
     const skiG = new THREE.Group(); skiG.position.y = -0.165; ankle.add(skiG);
     const ski = mesh(skiGeo, [mats.skiTop, mats.skiEdge], skiG, 0, 0, 0.03);
@@ -2241,25 +2219,12 @@ function makeRig() {
     mesh(new THREE.BoxGeometry(0.07, 0.04, 0.085), mats.binding, skiG, 0, 0.045, 0.22);
     mesh(new THREE.BoxGeometry(0.075, 0.055, 0.1), mats.binding, skiG, 0, 0.05, -0.16);
     mesh(new THREE.BoxGeometry(0.076, 0.012, 0.05), mats.bindingRed, skiG, 0, 0.08, -0.16);
-    V.pockets.push(mesh(looseGeo(new THREE.BoxGeometry(0.05, 0.16, 0.115), 0.45), mats.pants, hip, s * 0.158, -0.27, 0.01));      // cargo pocket on the outside of the thigh
     return { hip, knee, ankle, skiG, ski };
   });
   const spine = new THREE.Group(); spine.position.y = 0.06; pelvis.add(spine);
   const prof = [[0.135, 0], [0.15, 0.06], [0.165, 0.18], [0.183, 0.31], [0.19, 0.41], [0.165, 0.5], [0.1, 0.56], [0.06, 0.58]].map(([r, y]) => new THREE.Vector2(r, y));
   // zip, chest pocket and a slim backpack sit on the suit; the suit itself is the skinned mesh (buildBody)
-  { // a big rounded hood bunched up behind the neck up to the helmet strap (it sits on the spine, so it does not turn with the head)
-    const hood = mesh(looseGeo(new THREE.SphereGeometry(0.16, 24, 16), 0.9), mats.jacket, spine, 0, 0.665, -0.075); hood.scale.set(1.02, 1.04, 0.95);
-    const cowl = mesh(looseGeo(new THREE.CylinderGeometry(0.14, 0.2, 0.16, 26, 1, true), 0.6), mats.jacket, spine, 0, 0.58, -0.04); cowl.scale.set(1.05, 1, 0.85);
-    const rim = mesh(looseGeo(new THREE.TorusGeometry(0.115, 0.032, 10, 28), 0.3), mats.jacket, spine, 0, 0.6, 0.035); rim.rotation.x = Math.PI / 2; rim.scale.set(1, 1.05, 0.9);
-    V.hood.push(hood, cowl, rim);
-  }
   const neck = new THREE.Group(); neck.position.y = 0.6; spine.add(neck);
-  mesh(looseGeo(new THREE.CylinderGeometry(0.072, 0.07, 0.13, 18).translate(0, 0.05, 0.004), 0.1), mats.jacket, neck).scale.set(1, 1, 1.12);   // collar
-  mesh(new THREE.SphereGeometry(0.1, 32, 22), mats.skin, neck, 0, 0.125, 0.015).scale.set(0.95, 1.08, 1);
-  mesh(new THREE.SphereGeometry(0.02, 10, 8), mats.skin, neck, 0, 0.118, 0.111).scale.set(0.8, 1, 1.25);                          // nose
-  for (const sd of [-1, 1]) mesh(new THREE.SphereGeometry(0.024, 10, 8), mats.skin, neck, sd * 0.094, 0.122, 0.0).scale.set(0.45, 1, 0.8);   // ears
-  mesh(new THREE.CylinderGeometry(0.097, 0.09, 0.09, 32, 1, true), mats.buff, neck, 0, 0.068, 0.018).scale.set(1, 1, 1.1);          // neck gaiter pulled up over the chin
-  mesh(new THREE.TorusGeometry(0.093, 0.009, 8, 32).rotateX(Math.PI / 2), mats.buff, neck, 0, 0.112, 0.018).scale.set(1, 1.1, 1);
   const hv = (k, m) => { m.castShadow = true; return vr(V.helmet, k, m); };
   for (const [x, z] of [[0, 0.02], [-0.045, -0.01], [0.045, -0.01], [0, -0.07]]) hv('round', mesh(new THREE.BoxGeometry(0.018, 0.012, 0.05), mats.strap, neck, x, 0.262, z));   // helmet vents
   hv('round', mesh(new THREE.SphereGeometry(0.135, 44, 26, 0, Math.PI * 2, 0, 2.0), mats.helmet, neck, 0, 0.14, -0.005)).scale.set(1, 1, 1.1);
@@ -2288,12 +2253,6 @@ function makeRig() {
     const shoulder = new THREE.Group(); shoulder.position.set(0.2 * s, 0.47, 0); spine.add(shoulder);
     const elbow = new THREE.Group(); elbow.position.y = -0.29; shoulder.add(elbow);
     const hand = new THREE.Group(); hand.position.y = -0.28; elbow.add(hand);
-    mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.1, 20).translate(0, 0.05, 0), mats.glove, hand);           // glove gauntlet over the cuff
-    mesh(new THREE.TorusGeometry(0.059, 0.008, 6, 20).rotateX(Math.PI / 2).translate(0, 0.098, 0), mats.glove, hand);   // cinched cuff
-    mesh(new THREE.BoxGeometry(0.05, 0.03, 0.006).translate(0, 0.02, 0.05), mats.gframe, hand);                          // knuckle patch
-    mesh(cap(0.04, 0.042), mats.glove, hand, 0, 0, -0.012).scale.set(1.05, 1, 1.1);
-    for (let f = 0; f < 4; f++) mesh(cap(0.0125, 0.03).rotateZ(Math.PI / 2), mats.glove, hand, 0, 0.012 - f * 0.019, 0.026);   // fingers closed round the grip
-    mesh(cap(0.018, 0.03).translate(0, 0, 0), mats.glove, hand, -0.035 * s, 0.01, 0.035).rotation.z = 0.6 * s;
     const pole = new THREE.Group(); hand.add(pole);
     mesh(cap(0.018, 0.11).translate(0, -0.01, 0), mats.grip, pole);
     mesh(new THREE.TorusGeometry(0.034, 0.005, 5, 16), mats.strap, pole, 0, 0.06, 0.022).rotation.y = Math.PI / 2;        // wrist strap
@@ -3064,31 +3023,6 @@ function nearPath(r, filter = () => true) { // a random piste path passing withi
   return null;
 }
 // ---------- other skiers ----------
-function aiSkierGeometry() { // low-poly skier in a carving stance, in four parts: fixed colours, plus a jacket, trousers and helmet that take each skier's outfit
-  const base = new Builder(), jk = new Builder(), pa = new Builder(), he = new Builder(), all = new Builder(), Wt = '#ffffff';
-  const shapes = (base, jk, pa, he, pc) => {
-    for (const sd of [-1, 1]) {
-      base.box(sd * 0.12, 0.03, 0.05, 0.09, 0.03, 1.65, '#3a3f46');                                   // skis
-      base.box(sd * 0.12, 0.13, 0.04, 0.12, 0.2, 0.3, '#dcdcdc');                                     // boots
-      base.rod(sd * 0.3, 1.0, 0.42, sd * 0.36, 0.05, -0.15, 0.012, '#9aa');                            // poles
-      base.geo(PROTO.sph, mtx(sd * 0.3, 1.0, 0.42, 0.05, 0.05, 0.06), C('#18191c'));                  // gloves
-      pa.rod(sd * 0.1, 0.96, 0.02, sd * 0.115, 0.6, 0.22, 0.088, pc, PROTO.cyl16);                    // baggy thighs
-      pa.rod(sd * 0.115, 0.6, 0.22, sd * 0.12, 0.2, 0.1, 0.085, pc, PROTO.cyl16);                      // shins, over the boots
-      pa.geo(PROTO.sph, mtx(sd * 0.115, 0.6, 0.22, 0.09, 0.09, 0.09), C(pc));
-      jk.rod(sd * 0.2, 1.42, 0.17, sd * 0.29, 1.04, 0.4, 0.07, Wt, PROTO.cyl16);                       // sleeves
-      jk.geo(PROTO.sph, mtx(sd * 0.2, 1.42, 0.17, 0.085, 0.085, 0.085), C(Wt));
-    }
-    pa.geo(PROTO.cyl16, mtx(0, 0.98, 0, 0.19, 0.2, 0.14), C(pc));                                      // hips
-    jk.geo(PROTO.taper, mtx(0, 1.24, 0.09, 0.23, 0.56, 0.16, 0, 0.32), C(Wt));                         // baggy jacket, flared at the hem
-    jk.geo(PROTO.sph, mtx(0, 1.5, 0, 0.14, 0.11, 0.12, 0, 0.3), C(Wt));                                // hood behind the neck
-    base.geo(PROTO.sph, mtx(0, 1.6, 0.2, 0.11, 0.12, 0.12), C('#e0ae8a'));                            // face
-    he.geo(PROTO.sph, mtx(0, 1.66, 0.18, 0.135, 0.125, 0.15), C(Wt));                                 // helmet
-    base.box(0, 1.62, 0.31, 0.2, 0.06, 0.04, '#d9dde2');                                               // goggles
-  };
-  shapes(base, jk, pa, he, Wt); shapes(all, all, all, all, '#22262d');
-  AI.fullGeo = all.geometry();
-  return [base, jk, pa, he].map(b => b.geometry());
-}
 const AI = { list: [], mesh: null, parts: [], fullGeo: null, n: 52, nAct: 34, school: null };
 const _aiFr = new THREE.Frustum(), _aiM = new THREE.Matrix4(), _aiS = new THREE.Sphere(new THREE.Vector3(), 6);
 const AI_INSTR = { j: C('#d8232a'), p: C('#1b1d22'), h: C('#d8232a') };
@@ -3097,17 +3031,6 @@ function aiOutfit(kid) { // what the other skiers wear: some of the wardrobe out
   if (kid) return { j: C('#f2d024'), p: C(pick(['#141c33', '#2b2f3a', '#7a4bd1', '#2a6fd6'])), h: C(pick(['#f2f2f2', '#2a6fd6', '#d9468f', '#2fb36d'])) };
   if (Math.random() < 0.35) { const o = pick(OUTFITS).set; return { j: C(o.jacket), p: C(o.pants), h: C(o.helmet) }; }
   return { j: C(pick(SWATCH)), p: C(pick(['#0d0d0f', '#141c33', '#3a4150', '#1b1d3a', '#6b4a2f', '#2b2f3a', '#f2f2f2', '#c9b79c'])), h: C(pick(['#0d0d0f', '#f2f2f2', '#8a9099', '#c8102e', '#2a6fd6', '#f2c230'])) };
-}
-function buildAI() {
-  const parts = aiSkierGeometry(), g = new THREE.BufferGeometry(), cat = name => { const n = parts.reduce((s, p) => s + p.attributes[name].array.length, 0), out = new Float32Array(n); let o = 0; for (const p of parts) { out.set(p.attributes[name].array, o); o += p.attributes[name].array.length; } return out; };
-  g.setAttribute('position', new THREE.BufferAttribute(cat('position'), 3)); g.setAttribute('normal', new THREE.BufferAttribute(cat('normal'), 3)); g.setAttribute('color', new THREE.BufferAttribute(cat('color'), 3));
-  const part = new Float32Array(g.attributes.position.count); let o = 0; parts.forEach((p, i) => { part.fill(i, o, o + p.attributes.position.count); o += p.attributes.position.count; }); g.setAttribute('aPart', new THREE.BufferAttribute(part, 1));
-  for (const k of ['iJ', 'iP', 'iH']) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(140 * 3).fill(1), 3));
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  mat.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aPart; attribute vec3 iJ; attribute vec3 iP; attribute vec3 iH;').replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb *= aPart < 0.5 ? vec3(1.0) : aPart < 1.5 ? iJ : aPart < 2.5 ? iP : iH;'); };
-  const m = new THREE.InstancedMesh(g, mat, 140); m.castShadow = true; m.frustumCulled = false; m.count = 0; scene.add(m);
-  AI.parts = [m, m]; AI.one = m; AI.mesh = m;
-  for (let i = 0; i < AI.n; i++) AI.list.push({ dead: true });
 }
 const _ap = {};
 function spawnAI(a) {
@@ -3131,7 +3054,7 @@ function updateAI(dt) {
   let n = 0; const m4 = _cm, q = _cq, e = _aiE;
   _aiM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _aiFr.setFromProjectionMatrix(_aiM);
   const put = (o, out, sc) => { _aiS.center.set(o.x, o.y + 1, o.z); if (!_aiFr.intersectsSphere(_aiS)) return;   // off-screen skiers are not drawn
-    e.set(o.fallen > 0 ? 1.45 : 0, o.yaw, o.fallen > 0 ? 0.3 : o.lean, 'YXZ'); q.setFromEuler(e); _cs.set(sc, sc, sc); m4.compose(_cp.set(o.x, o.y + (o.fallen > 0 ? 0.25 : 0), o.z), q, _cs); const ga = AI.one.geometry.attributes; AI.one.setMatrixAt(n, m4); out.j.toArray(ga.iJ.array, n * 3); out.p.toArray(ga.iP.array, n * 3); out.h.toArray(ga.iH.array, n * 3); n++; };
+    const cd = Math.hypot(o.x - camera.position.x, o.y - camera.position.y, o.z - camera.position.z); if (crowdPut(CROWD.ski, o.x, o.y, o.z, o.yaw, sc, aiSkiPose(o, animT), out, cd) >= 0) n++; };
   AI.nAct = Math.round(8 + 44 * busyNow());                          // weekends and middays are busy
   if (on) for (let ai = 0; ai < AI.list.length; ai++) {
     const a = AI.list[ai]; if (ai >= AI.nAct) { a.dead = true; continue; }
@@ -3166,7 +3089,7 @@ function updateAI(dt) {
     }
   }
   if (on) drawQueues(() => n, put);
-  { const m = AI.one, ga = m.geometry.attributes; m.count = n; m.instanceMatrix.needsUpdate = true; ga.iJ.needsUpdate = ga.iP.needsUpdate = ga.iH.needsUpdate = true; }
+  crowdEnd(CROWD.ski);
 }
 // ---------- snowcats: grooming after the lifts close and early in the morning ----------
 const CATS = { list: [], light: null };
@@ -3544,9 +3467,7 @@ function buildRinks() {
   }
   const m = new THREE.Mesh(B.geometry(), new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: '#9fb3c4', polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }));
   m.receiveShadow = true; scene.add(m);
-  RINKS.mesh = new THREE.InstancedMesh(skaterGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), 120);
-  RINKS.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(120 * 3), 3);
-  RINKS.mesh.count = 0; RINKS.mesh.frustumCulled = false; RINKS.mesh.castShadow = true; scene.add(RINKS.mesh);
+  RINKS.crowd = makeCrowd('walk', 120); RINKS.mesh = RINKS.crowd.meshes[0];
 }
 function updateRinks(dt) {
   if (!RINKS.mesh) return;
@@ -3559,11 +3480,12 @@ function updateRinks(dt) {
       const a = R.ra * k.lane, b = R.rb * k.lane; k.t += k.v / Math.max(5, (a + b) / 2) * dt;
       const u = Math.cos(k.t) * a, v = Math.sin(k.t) * b, du = -Math.sin(k.t) * a, dv = Math.cos(k.t) * b;
       const x = R.cx + u * ca - v * sa, z = R.cz + u * sa + v * ca, dx = du * ca - dv * sa, dz = du * sa + dv * ca;
-      e.set(0, Math.atan2(dx, dz), -0.18); _cq.setFromEuler(e); _cs.set(1, 1, 1);
-      _cm.compose(_cp.set(x, R.y, z), _cq, _cs); RINKS.mesh.setMatrixAt(n, _cm); RINKS.mesh.setColorAt(n, k.col); n++;
+      k.ph = (k.ph || k.t * 3) + dt * k.v * 0.9; if (!k.cols) k.cols = { j: k.col, p: C('#262a31'), h: C(SWATCH[Math.floor(k.lane * 97) % SWATCH.length]) };
+      const P = skatePose(k.ph, 0); P.roll -= 0.18;
+      if (crowdPut(RINKS.crowd, x, R.y, z, Math.atan2(dx, dz), 1, P, k.cols, Math.hypot(x - camera.position.x, z - camera.position.z)) >= 0) n++;
     }
   }
-  RINKS.mesh.count = n; RINKS.mesh.instanceMatrix.needsUpdate = true; if (RINKS.mesh.instanceColor) RINKS.mesh.instanceColor.needsUpdate = true;
+  crowdEnd(RINKS.crowd);
 }
 // ---------- funicular track and stations ----------
 function funicularStatics(l) {
@@ -3825,7 +3747,7 @@ function buildGearVisuals() {
   const M = rig.mats;
   addFlap(M.jacket); addFlap(M.jacket2); addFlap(M.pants); addFlap(M.pants2);
   for (const m of [M.jacket, M.jacket2, M.pants, M.pants2, M.helmet, M.glove, M.boot, M.buff]) addSnowy(m);
-  setupBody();
+  naturalRig(); setupBody();
   // snowboard: one deck under both feet, along the direction of travel
   const shape = new THREE.Shape(), L = 0.78, Wd = 0.13;
   shape.moveTo(-Wd, -L + 0.12); shape.quadraticCurveTo(-Wd, -L, 0, -L); shape.quadraticCurveTo(Wd, -L, Wd, -L + 0.12);
@@ -4087,7 +4009,7 @@ function suitMesh(mats, build) {
   scene.add(mesh); mesh.updateMatrixWorld(true); mesh.bind(BODY.skel, new THREE.Matrix4());   // an explicit bind matrix: otherwise three recomputes the shared skeleton from the current pose
   return mesh;
 }
-function makeJacket(style) {
+function makeJacketTube(style) { // the older tube-built jacket, kept as a fallback
   const J = JACKETS[style], R = BODY.rest, B = R.B, M = rig.mats, A = J.arm;
   return suitMesh([M.jacket, M.jacket2], tube => {
     tube(J.rows.map(([dy, rx, rz, fz, mat, lo]) => {
@@ -4105,7 +4027,7 @@ function makeJacket(style) {
     }
   });
 }
-function makePants(style) {
+function makePantsTube(style) {
   const P = PANTS[style], R = BODY.rest, B = R.B, M = rig.mats;
   return suitMesh([M.pants, M.pants2], tube => {
     // the hips, under the jacket
@@ -5247,7 +5169,7 @@ function drawQueues(cnt, put) { // cnt(): how many skiers are drawn so far (put(
       if (q.ok[k] === undefined) q.ok[k] = !hitObstacle(x, z, hAt(x, z) + 0.5) && !hitObstacle(x - q.fx * 1.5, z - q.fz * 1.5, hAt(x, z) + 0.5);
       if (!q.ok[k]) continue;
       if (!q.outs[k]) { q.outs[k] = aiOutfit(); q.sc[k] = 0.92 + hash(k, Math.round(l.top.z), 22) * 0.14; }
-      put({ x, y: hAt(x, z), z, yaw: Math.atan2(q.fx, q.fz) + (hash(k, 5, Math.round(liftClock / 7)) - 0.5) * 0.4, lean: 0, fallen: 0 }, q.outs[k], q.sc[k]);
+      put({ x, y: hAt(x, z), z, yaw: Math.atan2(q.fx, q.fz) + (hash(k, 5, Math.round(liftClock / 7)) - 0.5) * 0.4, lean: 0, fallen: 0, q: k }, q.outs[k], q.sc[k]);
     }
   }
 }
@@ -5893,12 +5815,7 @@ function buildEdgeDetails() {
 }
 const PED = { mesh: null, list: [], pts: [], grid: new Map() };
 function buildPedestrians() {
-  const b = new Builder(), Wt = '#ffffff';
-  b.rod(0.09, 0.0, 0, 0.09, 0.85, 0, 0.075, '#2b2f3a', PROTO.cyl); b.rod(-0.09, 0.0, 0, -0.09, 0.85, 0, 0.075, '#2b2f3a', PROTO.cyl);
-  b.geo(PROTO.taper, mtx(0, 1.2, 0, 0.22, 0.62, 0.16), C(Wt)); for (const s of [-1, 1]) b.rod(s * 0.22, 1.45, 0, s * 0.27, 0.95, 0.04, 0.06, Wt, PROTO.cyl);
-  b.geo(PROTO.sph, mtx(0, 1.66, 0.01, 0.11, 0.12, 0.11), C('#e0ae8a')); b.geo(PROTO.sph, mtx(0, 1.74, 0, 0.115, 0.07, 0.115), C('#3a4150'));
-  PED.mesh = new THREE.InstancedMesh(b.geometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), 70); PED.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(70 * 3).fill(1), 3);
-  PED.mesh.castShadow = true; PED.mesh.frustumCulled = false; PED.mesh.count = 0; scene.add(PED.mesh);
+  PED.crowd = makeCrowd('walk', 70); PED.mesh = PED.crowd.meshes[0];                                 // each walker has a skeleton: they stride, shift their weight and look around
   for (const bd of buildings) { // walkable spots in front of village buildings
     if (bd.removed || !bd.obb || (bd.gmin || 0) > 1750) continue;
     for (const sd of [-1, 1]) { const { ux, uz, b: hb, cx, cz } = bd.obb, x = cx - uz * sd * (hb + 3.5), z = cz + ux * sd * (hb + 3.5); if (!hitObstacle(x, z, -1e9) && pmAt(x, z) < 0.3) { const k = Math.floor(x / 120) + ',' + Math.floor(z / 120); if (!PED.grid.has(k)) PED.grid.set(k, []); PED.grid.get(k).push([x, z]); PED.pts.push([x, z]); } }
@@ -5914,14 +5831,16 @@ function updatePedestrians(dt) {
     if (p.dead || Math.abs(p.x - camera.position.x) > 700 || Math.abs(p.z - camera.position.z) > 700) {
       const cand = []; for (let k = 0; k < 12; k++) { const q = PED.pts[Math.floor(Math.random() * PED.pts.length)]; if (q && Math.abs(q[0] - camera.position.x) < 600 && Math.abs(q[1] - camera.position.z) < 600) { cand.push(q); break; } }
       if (!cand.length) { p.dead = true; continue; }
-      Object.assign(p, { dead: false, x: cand[0][0], z: cand[0][1], t: null, wait: Math.random() * 3, ph: Math.random() * 6, col: C(SWATCH[Math.floor(Math.random() * SWATCH.length)]), sp: 1 + Math.random() * 0.5, yaw: Math.random() * 6.28 });
+      Object.assign(p, { dead: false, x: cand[0][0], z: cand[0][1], t: null, wait: Math.random() * 3, ph: Math.random() * 6, col: C(SWATCH[Math.floor(Math.random() * SWATCH.length)]), sp: 1 + Math.random() * 0.5, yaw: Math.random() * 6.28, sc: 0.92 + Math.random() * 0.14, seed: Math.random() * 50 });
+      p.cols = { j: p.col, p: C(['#2b2f3a', '#141c33', '#3a4150', '#4a3b2f', '#1b1d22', '#5a5f68'][Math.floor(Math.random() * 6)]), h: C(SWATCH[Math.floor(Math.random() * SWATCH.length)]) };
     }
     if (window.__game.paused) { } else if (p.wait > 0) p.wait -= dt;
-    else { if (!p.t) p.t = pedTarget(p.x, p.z); if (!p.t) { p.wait = 2; } else { const dx = p.t[0] - p.x, dz = p.t[1] - p.z, d = Math.hypot(dx, dz); if (d < 0.5) { p.t = null; p.wait = 1 + Math.random() * 6; } else { const nx = p.x + dx / d * p.sp * dt, nz = p.z + dz / d * p.sp * dt; if (hitObstacle(nx, nz, hAt(nx, nz) + 0.5)) { p.t = null; p.wait = 0.5; } else { p.x = nx; p.z = nz; p.yaw = Math.atan2(dx, dz); p.ph += dt * 7; } } } }
-    _pv.set(p.x, hAt(p.x, p.z) + Math.abs(Math.sin(p.ph)) * 0.04, p.z); _pe.set(0, p.yaw, Math.sin(p.ph) * 0.04); _pq.setFromEuler(_pe); _pm.compose(_pv, _pq, _ps);
-    PED.mesh.setMatrixAt(n, _pm); PED.mesh.setColorAt(n, p.col); n++;
+    else { if (!p.t) p.t = pedTarget(p.x, p.z); if (!p.t) { p.wait = 2; } else { const dx = p.t[0] - p.x, dz = p.t[1] - p.z, d = Math.hypot(dx, dz); if (d < 0.5) { p.t = null; p.wait = 1 + Math.random() * 6; } else { const nx = p.x + dx / d * p.sp * dt, nz = p.z + dz / d * p.sp * dt; if (hitObstacle(nx, nz, hAt(nx, nz) + 0.5)) { p.t = null; p.wait = 0.5; } else { p.x = nx; p.z = nz; p.yaw = Math.atan2(dx, dz); p.ph += dt * 7; p.mv = 0.25; } } } }
+    p.mv = Math.max(0, (p.mv || 0) - dt);
+    const pd = Math.hypot(p.x - camera.position.x, p.z - camera.position.z);
+    if (pd < 400 && crowdPut(PED.crowd, p.x, hAt(p.x, p.z), p.z, p.yaw, p.sc || 1, walkPose(p.ph, p.mv > 0, p.seed || 0, animT), p.cols, pd) >= 0) n++;
   }
-  PED.mesh.count = n; PED.mesh.instanceMatrix.needsUpdate = true; if (PED.mesh.instanceColor) PED.mesh.instanceColor.needsUpdate = true;
+  crowdEnd(PED.crowd);
 }
 // ---------- stability: shader warm-up, memory clean-up after a long teleport, context loss recovery ----------
 function warmUp() {
@@ -6201,8 +6120,7 @@ function buildLakeLife() {
     if (pip(pts, cx, cz)) LAKE.list.push({ cx, cz, r: Math.min(70, Math.sqrt(A) * 0.18), y: null });
   }
   const m = new THREE.Mesh(B.geometry(), new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })); m.receiveShadow = true; scene.add(m);
-  LAKE.skaters = new THREE.InstancedMesh(skaterGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), 80); LAKE.skaters.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(80 * 3).fill(1), 3);
-  LAKE.skaters.castShadow = true; LAKE.skaters.count = 0; LAKE.skaters.frustumCulled = false; scene.add(LAKE.skaters);
+  LAKE.crowd = makeCrowd('walk', 80); LAKE.skaters = LAKE.crowd.meshes[0];
 }
 function updateLakeLife(dt) {
   if (!LAKE.skaters) return; let n = 0; const t = performance.now() / 1000;
@@ -6210,10 +6128,11 @@ function updateLakeLife(dt) {
     if (Math.abs(L.cx - camera.position.x) > 1500 || Math.abs(L.cz - camera.position.z) > 1500) continue;
     if (L.y === null) L.y = hAt(L.cx, L.cz) + 0.2;
     for (let k = 0; k < 8 && n < 80; k++) { const sp = 0.08 + hash(k, 2, 91) * 0.06, a = t * sp * (k % 2 ? 1 : -1) + k * 0.8, r = L.r * (0.55 + hash(k, 3, 92) * 0.35), x = L.cx + Math.cos(a) * r, z = L.cz + Math.sin(a) * r * 0.45;
-      _pv.set(x, L.y, z); _pe.set(0, Math.atan2(-Math.sin(a) * (k % 2 ? 1 : -1), Math.cos(a) * 0.45 * (k % 2 ? 1 : -1)) + (k % 2 ? 0 : Math.PI), Math.sin(t * 2 + k) * 0.1); _pq.setFromEuler(_pe); _pm.compose(_pv, _pq, _ps);
-      LAKE.skaters.setMatrixAt(n, _pm); LAKE.skaters.setColorAt(n, C(SWATCH[(k * 5 + Math.round(L.cx)) % SWATCH.length])); n++; }
+      const yw = Math.atan2(-Math.sin(a) * (k % 2 ? 1 : -1), Math.cos(a) * 0.45 * (k % 2 ? 1 : -1)) + (k % 2 ? 0 : Math.PI), P = skatePose(t * 2.4 + k * 1.3, k); P.roll += Math.sin(t * 2 + k) * 0.1;
+      const sw = SWATCH.length, cols = { j: C(SWATCH[((k * 5 + Math.round(L.cx)) % sw + sw) % sw]), p: C(k % 3 ? '#262a31' : '#3a4150'), h: C(SWATCH[(k * 7 + 3) % sw]) };
+      if (crowdPut(LAKE.crowd, x, L.y, z, yw, 1, P, cols, Math.hypot(x - camera.position.x, z - camera.position.z)) >= 0) n++; }
   }
-  LAKE.skaters.count = n; LAKE.skaters.instanceMatrix.needsUpdate = true; if (LAKE.skaters.instanceColor) LAKE.skaters.instanceColor.needsUpdate = true;
+  crowdEnd(LAKE.crowd);
 }
 // ---------- lifts: chair cushions, bubble covers, numbers on cabins, operators, bells, turning bullwheels ----------
 var LIFTX = { bubble: null, plates: null, bull: [], ops: null, bellPrev: Infinity };
@@ -6232,12 +6151,10 @@ function buildLiftExtras() {
   const pm = new THREE.MeshBasicMaterial({ map: tex }); pm.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aNum;').replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_MAP\n vMapUv = (uv + vec2(mod(aNum, 10.0), 9.0 - floor(aNum / 10.0))) / 10.0;\n#endif'); };
   LIFTX.plates = new THREE.InstancedMesh(pg, pm, MAXC.gondola * 2); LIFTX.plates.count = 0; LIFTX.plates.frustumCulled = false; scene.add(LIFTX.plates);
   // operators at the loading area (static), and bullwheels drawn near you
-  const ob = new Builder(); ob.rod(0.09, 0, 0, 0.09, 0.85, 0, 0.075, '#20242b', PROTO.cyl); ob.rod(-0.09, 0, 0, -0.09, 0.85, 0, 0.075, '#20242b', PROTO.cyl); ob.geo(PROTO.taper, mtx(0, 1.2, 0, 0.23, 0.62, 0.17), C('#c8102e')); ob.geo(PROTO.sph, mtx(0, 1.66, 0.01, 0.11, 0.12, 0.11), C('#e0ae8a')); ob.geo(PROTO.sph, mtx(0, 1.74, 0, 0.12, 0.07, 0.12), C('#1b1d22'));
-  for (const sd of [-1, 1]) ob.rod(sd * 0.22, 1.45, 0, sd * 0.28, 0.95, 0.06, 0.06, '#c8102e', PROTO.cyl);
-  const ops = []; const M = new THREE.Matrix4(), q = new THREE.Quaternion();
+  const ops = [];
   for (const l of lifts) { if (l.spec.carrier === 'none' || l.spec.carrier === 'funicular') continue; const pt = new THREE.Vector3(), dir = new THREE.Vector3(); pathAt(l.up, loadS(l), pt, dir); const hl = Math.hypot(dir.x, dir.z) || 1, fx = dir.x / hl, fz = dir.z / hl;
-    const x = pt.x + fz * 2.6 - fx * 1.5, z = pt.z - fx * 2.6 - fz * 1.5; if (hitObstacle(x, z, hAt(x, z) + 0.5)) continue; q.setFromAxisAngle(_up, Math.atan2(-fz, fx)); M.compose(new THREE.Vector3(x, hAt(x, z), z), q, new THREE.Vector3(1, 1, 1)); ops.push(M.clone()); }
-  LIFTX.ops = new THREE.InstancedMesh(ob.geometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), Math.max(1, ops.length)); ops.forEach((m, i) => LIFTX.ops.setMatrixAt(i, m)); LIFTX.ops.count = ops.length; LIFTX.ops.castShadow = true; scene.add(LIFTX.ops);
+    const x = pt.x + fz * 2.6 - fx * 1.5, z = pt.z - fx * 2.6 - fz * 1.5; if (hitObstacle(x, z, hAt(x, z) + 0.5)) continue; ops.push({ x, y: hAt(x, z), z, yaw: Math.atan2(-fz, fx), seed: ops.length * 1.7 }); }
+  LIFTX.opsList = ops; LIFTX.ops = makeCrowd('walk', 16); LIFTX.opCols = { j: C('#c8102e'), p: C('#20242b'), h: C('#1b1d22') };
   const wg = new THREE.TorusGeometry(1.4, 0.09, 8, 36).rotateX(Math.PI / 2), sg = new THREE.CylinderGeometry(0.12, 0.12, 0.5, 10), wm = new THREE.MeshStandardMaterial({ color: '#c8ccd0', roughness: 0.35, metalness: 0.8 });
   for (let i = 0; i < 6; i++) { const g = new THREE.Group(), w = new THREE.Mesh(wg, wm); g.add(w); for (let k = 0; k < 4; k++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.05, 0.08), wm); sp.rotation.y = k * Math.PI / 4; g.add(sp); } g.add(new THREE.Mesh(sg, wm)); g.visible = false; scene.add(g); LIFTX.bull.push(g); }
 }
@@ -6253,6 +6170,7 @@ function updateLiftExtras(dt) {
     for (const sd of [-1, 1]) { _lz.set(sd * 1.01, -3.05, 0.55).applyQuaternion(_lq).add(_lp); const q = _lq.clone().multiply(new THREE.Quaternion().setFromAxisAngle(_up, sd * Math.PI / 2)); _lm.compose(_lz, q, _ls.set(1, 1, 1)); LIFTX.plates.setMatrixAt(np, _lm); LIFTX.plates.geometry.attributes.aNum.array[np] = (LIFTX.gonNum[i] || 0) % 100; np++; }
   }
   LIFTX.bubble.count = nb; LIFTX.bubble.instanceMatrix.needsUpdate = true; LIFTX.plates.count = np; LIFTX.plates.instanceMatrix.needsUpdate = true; LIFTX.plates.geometry.attributes.aNum.needsUpdate = true;
+  if (LIFTX.opsList) { const cx = camera.position.x, cz = camera.position.z; for (const o of LIFTX.opsList) { if (Math.abs(o.x - cx) > 260 || Math.abs(o.z - cz) > 260) continue; crowdPut(LIFTX.ops, o.x, o.y, o.z, o.yaw, 1, walkPose(0, false, o.seed, animT), LIFTX.opCols, Math.hypot(o.x - cx, o.z - cz)); } crowdEnd(LIFTX.ops); }
   // bullwheels at the nearest stations turn with the rope
   const near = []; for (const l of nearLifts) { if (l.spec.carrier === 'funicular' || l.spec.carrier === 'cablecar' || l.spec.carrier === 'none') continue; for (const [e, d] of [[l.bottom, l.dirBottom], [l.top, l.dirTop]]) { const dd = Math.hypot(e.x - camera.position.x, e.z - camera.position.z); if (dd < 350) near.push({ l, e, d, dd }); } }
   near.sort((a, b) => a.dd - b.dd);
@@ -6641,11 +6559,8 @@ function p5Gondola(G) {
   for (const sd of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.42), seat); b.position.set(-0.05, -3.12, sd * 0.72); G.add(b); const leg = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.36, 0.06), bm); leg.position.set(-0.05, -3.33, sd * 0.86); G.add(leg); }
   const pick = a => a[Math.floor(Math.random() * a.length)];
   for (const [x, z] of [[-0.45, -0.72], [0.35, 0.72], [-0.5, 0.72]].slice(0, 1 + Math.floor(Math.random() * 3))) { // seated skiers
-    const g = new THREE.Group(), jk = new THREE.MeshLambertMaterial({ color: pick(SWATCH) }), pn = new THREE.MeshLambertMaterial({ color: pick(['#141c33', '#0d0d0f', '#3a4150', '#6b4a2f']) }), hm = new THREE.MeshLambertMaterial({ color: pick(SWATCH) });
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.3, 4, 10), jk); torso.position.set(0, 0.32, 0); g.add(torso);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 10), hm); head.position.set(0, 0.72, 0.02); g.add(head);
-    for (const s of [-1, 1]) { const th = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.32, 3, 8), pn); th.rotation.x = Math.PI / 2; th.position.set(s * 0.1, 0.06, 0.2); g.add(th); const sh = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.3, 3, 8), pn); sh.position.set(s * 0.1, -0.18, 0.38); g.add(sh); const bt = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.13, 0.3), new THREE.MeshLambertMaterial({ color: '#e8eaec' })); bt.position.set(s * 0.1, -0.4, 0.43); g.add(bt); }
-    g.position.set(x, -3.1, z); g.rotation.y = z > 0 ? Math.PI : 0; G.add(g);
+    const g = new THREE.Mesh(passengerGeometry({ j: C(pick(SWATCH)), p: C(pick(['#141c33', '#0d0d0f', '#3a4150', '#6b4a2f'])), h: C(pick(SWATCH)) }), PASSMAT || (PASSMAT = new THREE.MeshLambertMaterial({ vertexColors: true }))); g.castShadow = true;
+    g.position.set(x, -3.02, z); g.rotation.y = z > 0 ? Math.PI : 0; G.add(g);
   }
   if (rig.mats) for (const [k, x] of [[0, -0.25], [1, -0.12], [2, 0.28], [3, 0.4]]) { // ski rack on the outside wall
     const own = k < 2, m = new THREE.Mesh(skiGeometry(), own ? [rig.mats.skiTop, rig.mats.skiEdge] : new THREE.MeshLambertMaterial({ color: k === 2 ? '#c8102e' : '#2a6fd6' }));
@@ -6685,7 +6600,7 @@ function buildKit() {
     KIT.ticket = piv;
   }
   rig.legs.forEach(l => { const g = l.ski.geometry.clone(); l.ski.geometry = g; KIT.skis.push({ m: l.ski, y0: Float32Array.from(g.attributes.position.array.filter((_, i) => i % 3 === 1)), b: 0, bLast: 0 }); });
-  for (const k in rig.V.boot) KIT.cuffs.push(...rig.V.boot[k].filter(m => m.geometry.type === 'CapsuleGeometry'));
+  for (const k in rig.V.boot) KIT.cuffs.push(...rig.V.boot[k].filter(m => m.userData.cuff));
   N.traverse(o => { if (o.isMesh && o.material === rig.mats.buff) KIT.buff.push(o); });
   KIT.hood = rig.V.hood;
 }
@@ -6862,6 +6777,574 @@ function updateP5(dt) {
   if (WATER.tex) WATER.tex.offset.x -= dt * 0.25;
   if (S.mode === 'lift' && S.lift && S.lift.spec.carrier === 'gondola' && S.exitT < 0) carried.visible = false;   // your skis ride in the rack outside
 }
+// ================= natural bodies: one smooth surface per garment, skinned crowds =================
+// Everybody used to be put together from separate spheres, cylinders and boxes. Now each piece of clothing is one smooth
+// surface: body parts are signed distance fields (rounded shapes blended into each other with a smooth minimum, so a sleeve
+// grows out of the shoulder and the trouser legs meet in a crotch) which surface nets turn into a mesh. Garments are sculpted
+// in an A-pose (arms and legs a little apart so they do not grow together) and skinned to the skeleton with weights that
+// blend smoothly across the joints. Gloves, boots, the head, the hood and the gaiter are single soft pieces too.
+// The other skiers, the walkers in the villages and the skaters get the same bodies with a skeleton each: their bones are
+// posed on the CPU (carving, pole plants, queueing, sitting in the snow after a fall, walking, skating) and skinned on the
+// GPU from a bone texture, all of them in one draw call per level of detail.
+function sdSmin(a, b, k) { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; }
+function sdSmax(a, b, k) { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.max(a, b) + h * h * k * 0.25; }
+function sdEll(x, y, z, rx, ry, rz) { const k0 = Math.hypot(x / rx, y / ry, z / rz), k1 = Math.hypot(x / (rx * rx), y / (ry * ry), z / (rz * rz)); return k1 < 1e-9 ? -Math.min(rx, ry, rz) : k0 * (k0 - 1) / k1; }
+function sdRBox(x, y, z, bx, by, bz, r) { const qx = Math.abs(x) - bx + r, qy = Math.abs(y) - by + r, qz = Math.abs(z) - bz + r; return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - r; }
+function sdCone(px, py, pz, ax, ay, az, bx, by, bz, r1, r2) { // a capsule from a (radius r1) to b (radius r2)
+  const bax = bx - ax, bay = by - ay, baz = bz - az, l2 = bax * bax + bay * bay + baz * baz, rr = r1 - r2, a2 = l2 - rr * rr, il2 = 1 / l2;
+  const pax = px - ax, pay = py - ay, paz = pz - az, y = pax * bax + pay * bay + paz * baz, z = y - l2;
+  const xx = pax * l2 - bax * y, xy = pay * l2 - bay * y, xz = paz * l2 - baz * y, x2 = xx * xx + xy * xy + xz * xz, y2 = y * y * l2, z2 = z * z * l2, k = Math.sign(rr) * rr * rr * x2;
+  if (Math.sign(z) * a2 * z2 > k) return Math.sqrt(x2 + z2) * il2 - r2;
+  if (Math.sign(y) * a2 * y2 < k) return Math.sqrt(x2 + y2) * il2 - r1;
+  return (Math.sqrt(x2 * a2 * il2) + y * rr) * il2 - r1;
+}
+function sdSection(dx, dz, rx, rz, n) { // superellipse |x/rx|^n + |z/rz|^n = 1 as an approximate distance (value over gradient)
+  const qx = Math.abs(dx) / rx, qz = Math.abs(dz) / rz;
+  if (n <= 2.001) { const k0 = Math.hypot(qx, qz), k1 = Math.hypot(qx / rx, qz / rz); return k1 < 1e-9 ? -Math.min(rx, rz) : k0 * (k0 - 1) / k1; }
+  const px = Math.pow(qx, n), pz = Math.pow(qz, n), k0 = Math.pow(px + pz, 1 / n); if (k0 < 1e-6) return -Math.min(rx, rz);
+  const c = Math.pow(k0, 1 - n), gx = qx > 1e-9 ? c * px / qx / rx : 0, gz = qz > 1e-9 ? c * pz / qz / rz : 0;
+  return (k0 - 1) / Math.max(Math.hypot(gx, gz), 1e-6);
+}
+function rowsTube(rows, n, kc) { // a tube along y through rows [y, x, z, rx, rz, extra] from top to bottom (smoothed with Catmull-Rom), with rounded ends
+  const cr = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t), R = [], W = rows[0].length;
+  for (let i = 0; i < rows.length - 1; i++) { const a = rows[Math.max(0, i - 1)], b = rows[i], c = rows[i + 1], d = rows[Math.min(rows.length - 1, i + 2)]; for (let s = 0; s < 5; s++) { const t = s / 5, r = []; for (let k = 0; k < W; k++) r.push(cr(a[k], b[k], c[k], d[k], t)); r[3] = Math.max(r[3], 0.01); r[4] = Math.max(r[4], 0.01); R.push(r); } }
+  R.push(rows[rows.length - 1].slice());
+  for (let i = 1; i < R.length; i++) if (R[i][0] >= R[i - 1][0]) R[i][0] = R[i - 1][0] - 1e-5;
+  const N = R.length, Y = R.map(r => r[0]), y0 = Y[0], y1 = Y[N - 1], tmp = new Float64Array(W);
+  const at = y => {
+    if (y >= y0) { for (let k = 0; k < W; k++) tmp[k] = R[0][k]; return tmp; }
+    if (y <= y1) { for (let k = 0; k < W; k++) tmp[k] = R[N - 1][k]; return tmp; }
+    let lo = 0, hi = N - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (Y[m] > y) lo = m; else hi = m; }
+    const t = (Y[lo] - y) / (Y[lo] - Y[hi]), a = R[lo], b = R[hi]; for (let k = 0; k < W; k++) tmp[k] = a[k] + (b[k] - a[k]) * t; return tmp;
+  };
+  const d = (x, y, z) => { const r = at(y), ds = sdSection(x - r[1], z - r[2], r[3], r[4], n); return sdSmax(sdSmax(ds, y - y0, kc), y1 - y, kc); };
+  return { d, at, y0, y1, row: tmp, rmax: Math.max(...R.map(r => Math.max(r[3], r[4]))) };
+}
+function bandList(rows) { // rows [y, mat] from top to bottom → intervals [lo, hi] where the second material is used
+  const L = []; for (let i = 0; i < rows.length - 1; i++) if (rows[i][1]) { const lo = i === rows.length - 2 ? -9 : rows[i + 1][0], hi = i === 0 ? 9 : rows[i][0]; if (L.length && Math.abs(L[L.length - 1][0] - hi) < 1e-6) L[L.length - 1][0] = lo; else L.push([lo, hi]); }
+  return L;
+}
+function bandG(L, y) { let g = -1; for (const [lo, hi] of L) g = Math.max(g, Math.min(y - lo, hi - y)); return g; }
+var wrap01 = v => v - Math.floor(v);
+// surface nets: sample the field on a grid (skipping blocks far from the surface), one vertex per cell the surface passes through,
+// a quad per crossed grid edge; vertices are then pulled onto the surface along the gradient
+function sdfMesh(f, b0, b1, h) {
+  const nx = Math.ceil((b1[0] - b0[0]) / h) + 3, ny = Math.ceil((b1[1] - b0[1]) / h) + 3, nz = Math.ceil((b1[2] - b0[2]) / h) + 3, sy = nx, sz = nx * ny;
+  const x0 = b0[0] - h, y0 = b0[1] - h, z0 = b0[2] - h, V = new Float32Array(nx * ny * nz), D = new Uint8Array(nx * ny * nz), B = 4, far = B * h * 0.87 * 1.8;
+  for (let k0 = 0; k0 < nz - 1; k0 += B) { const k1 = Math.min(k0 + B, nz - 1);
+    for (let j0 = 0; j0 < ny - 1; j0 += B) { const j1 = Math.min(j0 + B, ny - 1);
+      for (let i0 = 0; i0 < nx - 1; i0 += B) { const i1 = Math.min(i0 + B, nx - 1);
+        const fc = f(x0 + (i0 + i1) * 0.5 * h, y0 + (j0 + j1) * 0.5 * h, z0 + (k0 + k1) * 0.5 * h), skip = Math.abs(fc) > far;
+        for (let k = k0; k <= k1; k++) for (let j = j0; j <= j1; j++) { let o = i0 + j * sy + k * sz;
+          for (let i = i0; i <= i1; i++, o++) { if (D[o] === 2) continue; if (skip) { if (!D[o]) { V[o] = fc; D[o] = 1; } } else { V[o] = f(x0 + i * h, y0 + j * h, z0 + k * h); D[o] = 2; } } }
+      } } }
+  const cx = nx - 1, cy = ny - 1, cz = nz - 1, CI = new Int32Array(cx * cy * cz).fill(-1), P = [], g = new Float64Array(8);
+  const E = [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7];
+  for (let k = 0; k < cz; k++) for (let j = 0; j < cy; j++) for (let i = 0; i < cx; i++) {
+    const o = i + j * sy + k * sz; let mask = 0;
+    for (let c = 0; c < 8; c++) { const v = V[o + (c & 1) + (c >> 1 & 1) * sy + (c >> 2) * sz]; g[c] = v; if (v < 0) mask |= 1 << c; }
+    if (mask === 0 || mask === 255) continue;
+    let ax = 0, ay = 0, az = 0, n = 0;
+    for (let e = 0; e < 24; e += 2) { const a = E[e], b = E[e + 1]; if ((mask >> a & 1) === (mask >> b & 1)) continue; const t = g[a] / (g[a] - g[b]);
+      ax += (a & 1) + ((b & 1) - (a & 1)) * t; ay += (a >> 1 & 1) + ((b >> 1 & 1) - (a >> 1 & 1)) * t; az += (a >> 2) + ((b >> 2) - (a >> 2)) * t; n++; }
+    CI[i + j * cx + k * cx * cy] = P.length / 3; P.push(x0 + (i + ax / n) * h, y0 + (j + ay / n) * h, z0 + (k + az / n) * h);
+  }
+  const I = [], cid = (i, j, k) => CI[i + j * cx + k * cx * cy];
+  const d2 = (a, b) => (P[a * 3] - P[b * 3]) ** 2 + (P[a * 3 + 1] - P[b * 3 + 1]) ** 2 + (P[a * 3 + 2] - P[b * 3 + 2]) ** 2;
+  const quad = (a, b, c, d) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; if (d2(a, c) < d2(b, d)) I.push(a, b, c, a, c, d); else I.push(a, b, d, b, c, d); };
+  for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+    const o = i + j * sy + k * sz, s0 = V[o] < 0;
+    if (i < cx && s0 !== (V[o + 1] < 0)) quad(cid(i, j - 1, k - 1), cid(i, j, k - 1), cid(i, j, k), cid(i, j - 1, k));
+    if (j < cy && s0 !== (V[o + sy] < 0)) quad(cid(i - 1, j, k - 1), cid(i, j, k - 1), cid(i, j, k), cid(i - 1, j, k));
+    if (k < cz && s0 !== (V[o + sz] < 0)) quad(cid(i - 1, j - 1, k), cid(i, j - 1, k), cid(i, j, k), cid(i - 1, j, k));
+  }
+  const e = h * 0.25;
+  for (let v = 0; v < P.length; v += 3) {
+    const x = P[v], y = P[v + 1], z = P[v + 2], d = f(x, y, z), gx = (f(x + e, y, z) - f(x - e, y, z)) / (2 * e), gy = (f(x, y + e, z) - f(x, y - e, z)) / (2 * e), gz = (f(x, y, z + e) - f(x, y, z - e)) / (2 * e), gl = gx * gx + gy * gy + gz * gz;
+    if (gl < 1e-8) continue; let s = d / gl; const L = Math.abs(s) * Math.sqrt(gl); if (L > h * 0.6) s *= h * 0.6 / L;
+    P[v] -= gx * s; P[v + 1] -= gy * s; P[v + 2] -= gz * s;
+  }
+  return { P, I };
+}
+function meshCut(m, fn) { // split the triangles the zero level of fn passes through, so a seam or a colour edge runs along triangle edges
+  const P = m.P, I = m.I, s = [], cache = new Map(), out = [];
+  for (let i = 0; i < P.length; i += 3) s.push(fn(P[i], P[i + 1], P[i + 2]));
+  const mid = (a, b) => { const k = a < b ? a * 4194304 + b : b * 4194304 + a; let v = cache.get(k); if (v === undefined) { const t = s[a] / (s[a] - s[b]); v = P.length / 3; P.push(P[a * 3] + (P[b * 3] - P[a * 3]) * t, P[a * 3 + 1] + (P[b * 3 + 1] - P[a * 3 + 1]) * t, P[a * 3 + 2] + (P[b * 3 + 2] - P[a * 3 + 2]) * t); s.push(0); cache.set(k, v); } return v; };
+  for (let t = 0; t < I.length; t += 3) {
+    let a = I[t], b = I[t + 1], c = I[t + 2]; const sa = Math.sign(s[a]), sb = Math.sign(s[b]), sc = Math.sign(s[c]);
+    const pos = (sa > 0) + (sb > 0) + (sc > 0), neg = (sa < 0) + (sb < 0) + (sc < 0);
+    if (!pos || !neg) { out.push(a, b, c); continue; }
+    if (pos + neg === 2) { // one vertex on the line
+      if (sb === 0) [a, b, c] = [b, c, a]; else if (sc === 0) [a, b, c] = [c, a, b];
+      const m1 = mid(b, c); out.push(a, b, m1, a, m1, c); continue;
+    }
+    if (sb !== sa && sb !== sc) [a, b, c] = [b, c, a]; else if (sc !== sa && sc !== sb) [a, b, c] = [c, a, b];
+    const m1 = mid(a, b), m2 = mid(a, c); out.push(a, m1, m2, m1, b, c, m1, c, m2);
+  }
+  m.I = out;
+}
+// a field + regions → vertices with normals (from the gradient), skin weights, looseness and texture coordinates per region
+function sdfBuild(def, h) {
+  const m = sdfMesh(def.f, def.b0, def.b1, h);
+  for (const c of def.cuts || []) meshCut(m, c);
+  const P = m.P, I = m.I, NV = P.length / 3, NT = I.length / 3, f = def.f, e = h * 0.2, NB = 17;
+  const N = new Float32Array(NV * 3), SI = new Float32Array(NV * 4), SW = new Float32Array(NV * 4), LO = new Float32Array(NV), W = new Float64Array(NB);
+  for (let v = 0; v < NV; v++) {
+    const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
+    let gx = f(x + e, y, z) - f(x - e, y, z), gy = f(x, y + e, z) - f(x, y - e, z), gz = f(x, y, z + e) - f(x, y, z - e); const gl = Math.hypot(gx, gy, gz) || 1;
+    N[v * 3] = gx / gl; N[v * 3 + 1] = gy / gl; N[v * 3 + 2] = gz / gl;
+    if (def.w) {
+      W.fill(0); def.w(x, y, z, W);
+      for (let k = 0; k < 4; k++) { let bi = 0, bw = -1; for (let j = 0; j < NB; j++) if (W[j] > bw) { bw = W[j]; bi = j; } SI[v * 4 + k] = bi; SW[v * 4 + k] = Math.max(0, bw); W[bi] = -1; }
+      const t = SW[v * 4] + SW[v * 4 + 1] + SW[v * 4 + 2] + SW[v * 4 + 3] || 1; for (let k = 0; k < 4; k++) SW[v * 4 + k] /= t;
+    } else if (def.bone !== undefined) { SI[v * 4] = def.bone; SW[v * 4] = 1; }
+    if (def.lo) LO[v] = def.lo(x, y, z);
+  }
+  const reg = new Uint8Array(NT), mat = new Uint8Array(NT);
+  for (let t = 0; t < NT; t++) {
+    const a = I[t * 3] * 3, b = I[t * 3 + 1] * 3, c = I[t * 3 + 2] * 3, x = (P[a] + P[b] + P[c]) / 3, y = (P[a + 1] + P[b + 1] + P[c + 1]) / 3, z = (P[a + 2] + P[b + 2] + P[c + 2]) / 3;
+    reg[t] = def.region ? def.region(x, y, z) : 0; mat[t] = def.mat ? def.mat(x, y, z, reg[t]) : 0;
+  }
+  const map = new Map(), dup = new Map(), oP = [], oN = [], oUV = [], oSI = [], oSW = [], oLO = [], uvt = [0, 0], tri = [[], []];
+  const push = (v, u, vv) => { const o = oP.length / 3; oP.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); oN.push(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]); oUV.push(u, vv); for (let k = 0; k < 4; k++) { oSI.push(SI[v * 4 + k]); oSW.push(SW[v * 4 + k]); } oLO.push(LO[v]); return o; };
+  const src = [];
+  const vert = (v, r) => { const k = v * 8 + r; let o = map.get(k); if (o !== undefined) return o; if (def.uv) def.uv(P[v * 3], P[v * 3 + 1], P[v * 3 + 2], r, uvt); else uvt[0] = uvt[1] = 0; o = push(v, uvt[0], uvt[1]); src[o] = v; map.set(k, o); return o; };
+  const wrapped = o => { let w = dup.get(o); if (w === undefined) { w = push(src[o], oUV[o * 2] + 1, oUV[o * 2 + 1]); dup.set(o, w); } return w; };
+  for (let t = 0; t < NT; t++) {
+    let a = vert(I[t * 3], reg[t]), b = vert(I[t * 3 + 1], reg[t]), c = vert(I[t * 3 + 2], reg[t]);
+    const ux = oP[b * 3] - oP[a * 3], uy = oP[b * 3 + 1] - oP[a * 3 + 1], uz = oP[b * 3 + 2] - oP[a * 3 + 2], vx = oP[c * 3] - oP[a * 3], vy = oP[c * 3 + 1] - oP[a * 3 + 1], vz = oP[c * 3 + 2] - oP[a * 3 + 2];
+    const fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
+    if (fx * (oN[a * 3] + oN[b * 3] + oN[c * 3]) + fy * (oN[a * 3 + 1] + oN[b * 3 + 1] + oN[c * 3 + 1]) + fz * (oN[a * 3 + 2] + oN[b * 3 + 2] + oN[c * 3 + 2]) < 0) { const k = b; b = c; c = k; }
+    if (def.uv) { const ua = oUV[a * 2], ub = oUV[b * 2], uc = oUV[c * 2]; if (Math.max(ua, ub, uc) - Math.min(ua, ub, uc) > 0.5) { if (ua < 0.5) a = wrapped(a); if (ub < 0.5) b = wrapped(b); if (uc < 0.5) c = wrapped(c); } }
+    tri[mat[t]].push(a, b, c);
+  }
+  return { P: oP, N: oN, UV: oUV, SI: oSI, SW: oSW, LO: oLO, tri };
+}
+// Bump BODY_CACHE_V whenever a shape, a cut table (JACKETS, PANTS, ARM_*) or the mesher changes, or old meshes come back from the cache.
+var BODY_CACHE_V = 'b1', BODYC = new Map(), BODYC_DB = null, NATKEY = null;
+function bodyCacheLoad() {
+  return new Promise(res => {
+    const t = setTimeout(res, 4000);
+    const done = () => { clearTimeout(t); res(); };
+    try {
+      const rq = indexedDB.open('arosa-bodies', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('g'); rq.onerror = done;
+      rq.onsuccess = () => { BODYC_DB = rq.result; const stale = [], cur = BODYC_DB.transaction('g').objectStore('g').openCursor();
+        cur.onerror = done;
+        cur.onsuccess = () => { const c = cur.result;
+          if (!c) { if (stale.length) { const st = BODYC_DB.transaction('g', 'readwrite').objectStore('g'); for (const k of stale) st.delete(k); } console.log(`body cache: ${BODYC.size} meshes`); done(); return; }
+          if (String(c.key).startsWith(BODY_CACHE_V + '|')) BODYC.set(c.key, c.value); else stale.push(c.key); c.continue(); }; };
+    } catch (e) { done(); }
+  });
+}
+function bodyCached(key, make) {
+  const k = BODY_CACHE_V + '|' + key; let v = BODYC.get(k); if (v) return v;
+  v = make(); BODYC.set(k, v); if (BODYC_DB) try { BODYC_DB.transaction('g', 'readwrite').objectStore('g').put(v, k); } catch (e) { }
+  return v;
+}
+function packR(r) { return { P: Float32Array.from(r.P), N: Float32Array.from(r.N), UV: Float32Array.from(r.UV), SI: Uint16Array.from(r.SI), SW: Float32Array.from(r.SW), LO: Float32Array.from(r.LO), tri: r.tri.map(l => Uint32Array.from(l)) }; }
+function sdfGeometry(r, o = {}) { // → BufferGeometry, one group per material
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(r.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(r.N, 3));
+  if (o.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(r.UV, 2));
+  if (o.loose !== undefined) g.setAttribute('aLoose', o.loose === true ? new THREE.Float32BufferAttribute(r.LO, 1) : new THREE.Float32BufferAttribute(new Float32Array(r.P.length / 3).fill(o.loose), 1));
+  if (o.skin) { g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(r.SI, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(r.SW, 4)); }
+  const all = []; r.tri.forEach((l, i) => { if (!l.length) return; g.addGroup(all.length, l.length, i); for (const v of l) all.push(v); });
+  g.setIndex(all); return g;
+}
+var sphUV = (x, y, z, r, out) => { out[0] = wrap01(Math.atan2(x, z) / (2 * Math.PI) + 0.5); out[1] = 0.55 + 0.4 * clamp((y + 0.15) / 0.4, 0, 1); };   // round the y axis, for small cloth parts
+function sdfPart(f, b0, b1, h, o = {}) { const build = () => packR(sdfBuild({ f, b0, b1, uv: o.uv ? sphUV : undefined }, h)); return sdfGeometry(NATKEY ? bodyCached('part|' + NATKEY + '|' + h, build) : build(), o); }
+
+// ---------- the skeleton: rest joints of the rig, the sculpting A-pose and its bone matrices ----------
+var SK = null;
+function skRig() {
+  if (SK) return SK;
+  const L = rig.legs, A = rig.arms, v = o => o.position.clone();
+  const pel = new THREE.Vector3(0, 0.95, 0), sp = pel.clone().add(v(rig.spine)), nk = sp.clone().add(v(rig.neck)), J = [pel, sp, nk], O = [pel.clone(), v(rig.spine), v(rig.neck)];
+  for (const l of L) { const h = pel.clone().add(v(l.hip)), k = h.clone().add(v(l.knee)), a = k.clone().add(v(l.ankle)); J.push(h, k, a); O.push(v(l.hip), v(l.knee), v(l.ankle)); }
+  for (const a of A) { const s = sp.clone().add(v(a.shoulder)), e = s.clone().add(v(a.elbow)), h = e.clone().add(v(a.hand)); J.push(s, e, h); O.push(v(a.shoulder), v(a.elbow), v(a.hand)); }
+  J.push(J[11].clone(), J[14].clone()); O.push(new THREE.Vector3(), new THREE.Vector3());          // the poles hang from the hands
+  const ABD = 0.72, SPL = 0.24, side = j => (j >= 9 && j <= 11) || j === 15 ? 9 : (j >= 12 && j <= 14) || j === 16 ? 12 : j >= 3 && j <= 5 ? 3 : j >= 6 && j <= 8 ? 6 : -1;
+  const ang = { 9: ABD, 12: -ABD, 3: SPL, 6: -SPL };
+  const M = J.map((p, j) => { const m = new THREE.Matrix4().makeTranslation(p.x, p.y, p.z), s = side(j); if (s < 0) return m; const c = J[s]; return new THREE.Matrix4().makeTranslation(c.x, c.y, c.z).multiply(new THREE.Matrix4().makeRotationZ(ang[s])).multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z)).multiply(m); });
+  const PAR = [-1, 0, 1, 0, 3, 4, 0, 6, 7, 1, 9, 10, 1, 12, 13, 11, 14];
+  SK = { J, O, M, inv: M.map(m => m.clone().invert()), ABD, SPL, PAR, W: J.map(() => new THREE.Matrix4()) };
+  return SK;
+}
+function skRestFn(piv, a) { const c = Math.cos(a), s = Math.sin(a); return (x, y, out) => { const dx = x - piv.x, dy = y - piv.y; out[0] = piv.x + dx * c + dy * s; out[1] = piv.y - dx * s + dy * c; }; }   // sculpt → rest position of a limb
+function memb(d, n, sg, out) { let mn = Infinity; for (let i = 0; i < n; i++) mn = Math.min(mn, d[i]); let t = 0; for (let i = 0; i < n; i++) { out[i] = Math.exp(-(d[i] - mn) / sg); t += out[i]; } for (let i = 0; i < n; i++) out[i] /= t; return out; }
+
+// ---------- jacket and trousers as one smooth surface each, from the wardrobe's cut tables ----------
+function jacketDef(style, noBands) {
+  const Jk = JACKETS[style] || JACKETS.parka, A = Jk.arm, K = skRig(), Jt = K.J;
+  const spY = Jt[1].y, neckY = Jt[2].y, shY = Jt[9].y, elY = Jt[10].y, haY = Jt[11].y, shX = Jt[9].x, n = Math.max(2, Jk.sq - 0.45), wr = Jk.wr || 0;
+  const torso = rowsTube(Jk.rows.map(([dy, rx, rz, fz, , lo]) => { const y = spY + dy; return [y, 0, fz, rx * (1 - 0.1 * sstep(spY + 0.12, spY + 0.32, y)), rz, lo]; }), n, 0.035);
+  const sRows = s => ARM_Y.map((dy, k) => { let r = k <= 7 ? ARM_R[k] * A.k : k === 8 ? (ARM_R[k] * A.k + A.cuff) / 2 : A.cuff; if (A.bump && k >= 3 && k <= 7) r *= 1 + (k % 2 ? A.bump : -A.bump * 0.5); return [shY + dy, s * shX, 0, r, r + 0.004, A.loose * sstep(0.05, 0.5, -dy)]; }).slice(1);
+  const sl = [rowsTube(sRows(1), 2, 0.04), rowsTube(sRows(-1), 2, 0.04)], rest = [skRestFn(Jt[9], K.ABD), skRestFn(Jt[12], -K.ABD)], q = [0, 0], D = [0, 0, 0], MB = [0, 0, 0], KS = 0.045;
+  const dists = (x, y, z) => {
+    let d = torso.d(x, y, z); if (wr) { const a = Math.atan2(x, z); d -= wr * 0.22 * (0.3 + torso.row[5]) * (Math.sin(y * 55 + a * 3) * 0.6 + Math.sin(y * 31 - a * 5) * 0.4); } D[0] = d;
+    for (let i = 0; i < 2; i++) {
+      rest[i](x, y, q); const T = sl[i], sx = i ? -shX : shX, lb = Math.hypot(Math.max(0, Math.hypot(q[0] - sx, z) - T.rmax - 0.01), Math.max(0, q[1] - T.y0, T.y1 - q[1]));
+      if (lb > d + 0.1) { D[i + 1] = lb; continue; }                                                  // far from this sleeve: a lower bound is enough
+      let ds = T.d(q[0], q[1], z); if (wr) ds -= wr * 0.07 * Math.sin(q[1] * 60 + Math.atan2(q[0] - sx, z) * 2); D[i + 1] = ds;
+    }
+    return D;
+  };
+  const f = (x, y, z) => { const d = dists(x, y, z); return sdSmin(sdSmin(d[0], d[1], KS), d[2], KS); };
+  const region = (x, y, z) => { const d = dists(x, y, z); return d[1] < d[0] && d[1] <= d[2] ? 1 : d[2] < d[0] ? 2 : 0; };
+  const tB = noBands ? [] : bandList(Jk.rows.map(r => [spY + r[0], r[4]])), sB = noBands ? [] : bandList(ARM_Y.map((dy, k) => [shY + dy, A.band.includes(k) || k >= 9 ? 1 : 0]));
+  const band = (x, y, z, r) => { if (r === 0) return bandG(tB, y); rest[r - 1](x, y, q); return bandG(sB, q[1]); };
+  const cuts = [(x, y, z) => { const d = dists(x, y, z); return d[0] - d[1]; }, (x, y, z) => { const d = dists(x, y, z); return d[0] - d[2]; }];
+  if (tB.length || sB.length) cuts.push((x, y, z) => band(x, y, z, region(x, y, z)));
+  return {
+    f, cuts, region, b0: [-0.72, 0.84, -0.32], b1: [0.72, 1.78, 0.34],
+    mat: (x, y, z, r) => band(x, y, z, r) > 0 ? 1 : 0,
+    uv: (x, y, z, r, out) => {
+      if (r === 0) { const R = torso.at(y); out[0] = wrap01((Math.atan2(x / R[3], (z - R[2]) / R[4]) - Math.PI) / (2 * Math.PI)); out[1] = 0.5 + 0.5 * clamp((y - torso.y1) / (torso.y0 - torso.y1), 0, 1); return; }
+      const i = r - 1; rest[i](x, y, q); const R = sl[i].at(q[1]); out[0] = wrap01((Math.atan2((q[0] - R[1]) / R[3], z / R[4]) - Math.PI) / (2 * Math.PI)); out[1] = 0.5 * clamp((q[1] - sl[i].y1) / (sl[i].y0 - sl[i].y1), 0, 1);
+    },
+    w: (x, y, z, W) => {
+      const m = memb(dists(x, y, z), 3, 0.016, MB), wsp = sstep(spY - 0.01, spY + 0.15, y), wn = sstep(neckY - 0.03, neckY + 0.07, y) * 0.6;
+      W[0] += m[0] * (1 - wsp); W[1] += m[0] * wsp * (1 - wn); W[2] += m[0] * wsp * wn;
+      for (let i = 0; i < 2; i++) { if (m[i + 1] < 1e-5) continue; rest[i](x, y, q); const yy = q[1], ws = sstep(shY - 0.02, shY + 0.08, yy) * 0.6, we = 1 - sstep(elY - 0.06, elY + 0.06, yy), wh = 1 - sstep(haY, haY + 0.08, yy), b = 9 + i * 3;
+        W[1] += m[i + 1] * ws; W[b] += m[i + 1] * (1 - ws) * we; W[b + 1] += m[i + 1] * (1 - ws) * (1 - we) * wh; W[b + 2] += m[i + 1] * (1 - ws) * (1 - we) * (1 - wh); }
+    },
+    lo: (x, y, z) => { const m = memb(dists(x, y, z), 3, 0.016, MB); let l = m[0] * torso.at(y)[5]; for (let i = 0; i < 2; i++) if (m[i + 1] > 1e-5) { rest[i](x, y, q); l += m[i + 1] * sl[i].at(q[1])[5]; } return l; },
+  };
+}
+function pantsDef(style) {
+  const Pt = PANTS[style] || PANTS.baggy, K = skRig(), Jt = K.J, spY = Jt[1].y, hipY = Jt[3].y, kneeY = Jt[4].y, ankY = Jt[5].y, legX = Jt[3].x;
+  const hip = rowsTube([[0.05, .19, .135, -.004], [0, .2, .14, -.006], [-0.06, .195, .138, -.01], [-0.11, .177, .128, -.012], [-0.15, .125, .098, -.01]].map(([dy, rx, rz, fz]) => [spY + dy, 0, fz, rx * Pt.hk, rz * Pt.hk, 0]), 2.5, 0.03);
+  const legs = [1, -1].map(s => rowsTube(Pt.rows.map(([dy, rx, rz, fz, lo]) => [hipY + dy, s * legX, fz, rx, rz, lo]), Pt.sq, 0.025));
+  const rest = [skRestFn(Jt[3], K.SPL), skRestFn(Jt[6], -K.SPL)], q = [0, 0], D = [0, 0, 0], wr = Pt.wr || 0;
+  const yTop = hipY + Pt.rows[0][0], yCuff = hipY + Pt.rows[Pt.rows.length - 1][0], yWaist = spY + 0.05;
+  const dists = (x, y, z) => { for (let i = 0; i < 2; i++) { rest[i](x, y, q); const T = legs[i]; if (Math.abs(q[0] - (i ? -legX : legX)) - T.rmax > 0.12) { D[i] = Math.hypot(Math.max(0, Math.hypot(q[0] - (i ? -legX : legX), z) - T.rmax - 0.02), Math.max(0, q[1] - T.y0, T.y1 - q[1])); continue; } let d = T.d(q[0], q[1], z); if (wr) d -= wr * 0.2 * legs[i].at(q[1])[5] * (Math.sin(q[1] * 48 + Math.atan2(q[0] - Jt[3 + i * 3].x, z) * 3) * 0.6 + Math.sin(q[1] * 29) * 0.4); D[i] = d; } D[2] = hip.d(x, y, z); return D; };
+  const f = (x, y, z) => { const d = dists(x, y, z); return sdSmin(d[2], sdSmin(d[0], d[1], 0.015), 0.05); };
+  const B = bandList(Pt.rows.map(r => [hipY + r[0], r[5] ? 1 : 0]));
+  const side = x => 1 / (1 + Math.exp(-x / 0.012));
+  return {
+    f, b0: [-0.52, -0.08, -0.28], b1: [0.52, 1.13, 0.3], cuts: [(x) => x, ...(B.length ? [(x, y, z) => { rest[x >= 0 ? 0 : 1](x, y, q); return bandG(B, q[1]); }] : [])],
+    region: x => x >= 0 ? 0 : 1, mat: (x, y, z, r) => { rest[r](x, y, q); return bandG(B, q[1]) > 0 ? 1 : 0; },
+    uv: (x, y, z, r, out) => { rest[r](x, y, q); const R = legs[r].at(Math.min(q[1], yTop)); out[0] = wrap01((Math.atan2((q[0] - R[1]) / R[3], (z - R[2]) / R[4]) - Math.PI) / (2 * Math.PI)); out[1] = q[1] >= yTop ? 0.9 + 0.1 * clamp((q[1] - yTop) / (yWaist - yTop), 0, 1) : 0.9 * clamp((q[1] - yCuff) / (yTop - yCuff), 0, 1); },
+    w: (x, y, z, W) => {
+      const mL = side(x);
+      for (let i = 0; i < 2; i++) { const m = i ? 1 - mL : mL; if (m < 1e-5) continue; rest[i](x, y, q); const yy = q[1], wp = sstep(hipY - 0.04, hipY + 0.12, yy), wsp = sstep(spY - 0.01, spY + 0.15, y), wk = 1 - sstep(kneeY - 0.06, kneeY + 0.06, yy), wa = 1 - sstep(ankY + 0.1, ankY + 0.22, yy), b = 3 + i * 3;
+        W[0] += m * wp * (1 - wsp); W[1] += m * wp * wsp; W[b] += m * (1 - wp) * (1 - wk); W[b + 1] += m * (1 - wp) * wk * (1 - wa); W[b + 2] += m * (1 - wp) * wk * wa; }
+    },
+    lo: (x, y, z) => { const mL = side(x); let l = 0; for (let i = 0; i < 2; i++) { const m = i ? 1 - mL : mL; if (m < 1e-5) continue; rest[i](x, y, q); l += m * (q[1] > yTop ? 0 : legs[i].at(q[1])[5]); } return l; },
+  };
+}
+function sdfSuit(kind, style) {
+  const t0 = performance.now(), M = rig.mats;
+  const geo = sdfGeometry(bodyCached(`suit|${kind}|${style}|0.0125`, () => packR(sdfBuild(kind === 'jacket' ? jacketDef(style) : pantsDef(style), 0.0125))), { uv: true, loose: true, skin: true });
+  const mesh = new THREE.SkinnedMesh(geo, kind === 'jacket' ? [M.jacket, M.jacket2] : [M.pants, M.pants2]);
+  mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.visible = false;
+  if (!BODY.skelS) BODY.skelS = new THREE.Skeleton(BODY.bones, skRig().inv.slice(0, 15).map(m => m.clone()));
+  scene.add(mesh); mesh.updateMatrixWorld(true); mesh.bind(BODY.skelS, new THREE.Matrix4());
+  console.log(`${kind} ${style}: ${geo.attributes.position.count} vertices, ${(performance.now() - t0).toFixed(0)} ms`);
+  return mesh;
+}
+function makeJacket(style) { try { return sdfSuit('jacket', style); } catch (e) { console.warn('smooth jacket failed', e); return makeJacketTube(style); } }
+function makePants(style) { try { return sdfSuit('pants', style); } catch (e) { console.warn('smooth trousers failed', e); return makePantsTube(style); } }
+
+// ---------- head, gaiter, hood, gloves, boots and pockets: one soft piece each ----------
+function headSD(x, y, z) {
+  let d = sdEll(x, y - 0.13, z - 0.012, 0.09, 0.104, 0.1);                                        // skull
+  d = sdSmin(d, sdEll(x, y - 0.074, z - 0.036, 0.066, 0.068, 0.074), 0.035);                       // cheeks and jaw
+  d = sdSmin(d, sdEll(x, y - 0.042, z - 0.074, 0.03, 0.024, 0.026), 0.025);                        // chin
+  d = sdSmin(d, sdCone(x, y, z, 0, 0.142, 0.1, 0, 0.112, 0.124, 0.009, 0.014), 0.012);              // nose
+  d = sdSmin(d, sdEll(Math.abs(x) - 0.09, y - 0.12, z, 0.011, 0.028, 0.019), 0.008);                // ears
+  d = sdSmax(d, -sdEll(Math.abs(x) - 0.034, y - 0.137, z - 0.104, 0.019, 0.011, 0.012), 0.008);      // eye sockets
+  return sdSmin(d, sdCone(x, y, z, 0, -0.08, -0.012, 0, 0.07, 0, 0.054, 0.05), 0.04);               // neck
+}
+function gaiterSD(x, y, z) { const a = Math.atan2(x, z); return sdSmax(headSD(x, y, z) - 0.012 - 0.0022 * Math.sin(a * 7 + y * 40), Math.abs(y - 0.048) - 0.066, 0.012); }
+function scarfSD(x, y, z) { const a = Math.atan2(x, z); return sdSmax(headSD(x, y, z) - 0.02 - 0.004 * Math.sin(a * 5 + y * 50), Math.abs(y - 0.0) - 0.045, 0.015); }
+function hoodSD(x, y, z) {
+  let d = sdEll(x, y - 0.665, z + 0.085, 0.158, 0.15, 0.13);                                         // the hood, bunched up behind the head
+  d = sdSmin(d, sdCone(x, y, z, 0, 0.53, -0.04, 0, 0.64, -0.06, 0.16, 0.13), 0.04);                  // cowl round the collar
+  const rr = Math.hypot(x, (z - 0.03) / 0.9) - 0.112; d = sdSmin(d, Math.hypot(rr, y - 0.6) - 0.03, 0.03);   // rolled rim
+  return sdSmax(d, -sdCone(x, y, z, 0, 0.52, 0.01, 0, 0.9, 0.02, 0.088, 0.1), 0.02);               // room for the neck and the head
+}
+function gloveSD(s) { return (x, y, z) => {
+  let d = sdRBox(x, y + 0.004, z + 0.03, 0.04, 0.036, 0.022, 0.018);                                  // back of the hand, behind the grip
+  for (let k = 0; k < 4; k++) { const yf = 0.021 - k * 0.0185, q = Math.hypot(Math.hypot(x, z + 0.002) - 0.031, y - yf) - (0.0108 - k * 0.0006); d = sdSmin(d, sdSmax(q, -(z + 0.022), 0.008), 0.009); }   // fingers curled round the grip
+  d = sdSmin(d, sdCone(x, y, z, -s * 0.032, 0.01, -0.024, -s * 0.012, 0.036, 0.02, 0.0135, 0.0115), 0.012);   // thumb
+  d = sdSmin(d, sdCone(x, y, z, 0, 0.03, -0.012, 0, 0.1, -0.005, 0.042, 0.054), 0.025);              // gauntlet
+  return sdSmax(d, -(Math.hypot(Math.hypot(x, z + 0.008) - 0.053, y - 0.074) - 0.005), 0.004);        // drawcord groove
+}; }
+function bootShellSD() {
+  const S = [[-0.118, 0.046, -0.03], [-0.1, 0.056, -0.0], [-0.06, 0.06, 0.02], [-0.01, 0.061, 0.02], [0.05, 0.06, -0.018], [0.1, 0.058, -0.05], [0.145, 0.054, -0.075], [0.18, 0.048, -0.092], [0.2, 0.038, -0.104], [0.212, 0.022, -0.114]], bot = -0.14;
+  const T = rowsTube(S.slice().reverse().map(([z, w, top]) => [z, 0, (top + bot) / 2, w, (top - bot) / 2]), 3.0, 0.025);
+  return (x, y, z) => sdSmin(T.d(x, z, y), sdEll(x, y + 0.06, z + 0.105, 0.05, 0.06, 0.03), 0.02);   // rounded heel counter
+}
+function bootSoleSD(x, y, z) {
+  let d = sdRBox(x, y + 0.149, z - 0.046, 0.062, 0.012, 0.172, 0.01);
+  d = sdSmin(d, sdRBox(x, y + 0.127, z - 0.205, 0.062, 0.016, 0.026, 0.008), 0.006);
+  return sdSmin(d, sdRBox(x, y + 0.127, z + 0.11, 0.056, 0.016, 0.024, 0.008), 0.006);
+}
+function bootCuffSD(top, rb, rt) { return (x, y, z) => { let d = sdCone(x, y, z / 1.2, 0, -0.035, -0.004, 0, top, -0.008, rb, rt) * 1.08; d = sdSmin(d, sdEll(x, y - top * 0.45, z - 0.052, 0.04, top * 0.5 + 0.03, 0.032), 0.025); return sdSmax(sdSmax(d, -0.065 - y, 0.02), y - top, 0.012); }; }
+var BOOT_CUFF = { allmtn: [0.15, 0.078, 0.075], race: [0.215, 0.082, 0.079], free: [0.11, 0.074, 0.071] }, BOOT_BUCKLES = { allmtn: [0.09, 0.03, -0.04], race: [0.17, 0.1, 0.03, -0.04], free: [0.06, -0.01] };
+function buckleSD(st) { // curved metal straps that hug the front of the cuff and shell, each with a lever
+  const cuff = bootCuffSD(...BOOT_CUFF[st]), shell = bootShellSD(), U = (x, y, z) => sdSmin(cuff(x, y, z), shell(x, y, z), 0.01), ys = BOOT_BUCKLES[st];
+  const zf = ys.map(y0 => { let z = 0; while (z < 0.25 && U(0.026, y0, z) < 0) z += 0.002; return z; });
+  return (x, y, z) => {
+    const u = U(x, y, z); let d = Infinity;
+    for (let i = 0; i < ys.length; i++) { const band = sdSmax(Math.abs(u - 0.006) - 0.006, Math.abs(y - ys[i]) - 0.0075, 0.003), lever = sdRBox(x - 0.026, y - ys[i], z - zf[i] - 0.006, 0.02, 0.0095, 0.008, 0.004); d = Math.min(d, sdSmin(band, lever, 0.004)); }
+    return sdSmax(d, 0.004 - z, 0.006);
+  };
+}
+function winterBootSD(x, y, z) { // the walkers' boots: a rounded shoe with a high collar and a thick sole
+  let d = sdCone(x, y, z, 0, -0.06, -0.035, 0, -0.07, 0.13, 0.05, 0.042); d = sdSmin(d, sdCone(x, y, z, 0, -0.05, -0.03, 0, 0.09, -0.01, 0.052, 0.058), 0.03);
+  return sdSmin(d, sdRBox(x, y + 0.1, z - 0.04, 0.052, 0.012, 0.13, 0.01), 0.01);
+}
+function pocketSD(x, y, z) { return sdSmin(sdRBox(x, y, z, 0.022, 0.08, 0.056, 0.016), sdRBox(x - 0.005, y - 0.068, z, 0.02, 0.016, 0.06, 0.008), 0.01); }
+function helmetSD(x, y, z) { return sdSmax(sdEll(x, y - 0.14, z + 0.008, 0.137, 0.136, 0.151), 0.1 + 0.25 * z - y, 0.015); }
+function beanieSD(x, y, z) { return sdSmin(sdSmax(sdEll(x, y - 0.15, z - 0.008, 0.106, 0.115, 0.114), 0.115 + 0.1 * z - y, 0.01), sdSmax(sdEll(x, y - 0.15, z - 0.008, 0.112, 0.118, 0.12), Math.abs(y - 0.125 - 0.1 * z) - 0.022, 0.006), 0.006); }
+function goggleSD(x, y, z) { const r = Math.hypot(x, (z - 0.006) / 1.12); return sdSmax(sdSmax(Math.abs(r - 0.13) - 0.012, Math.abs(y - 0.128) - 0.036, 0.01), 0.035 - z, 0.02); }
+var NATGEO = {};
+function natGeo(key, make) { if (NATGEO[key]) return NATGEO[key]; NATKEY = key; try { return (NATGEO[key] = make()); } finally { NATKEY = null; } }
+function naturalRig() { // swap the skier's head, gaiter, hood, gloves, boots and pockets for the smooth versions
+  const M = rig.mats, t0 = performance.now(), add = (geo, mat, par, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; par.add(m); return m; };
+  add(natGeo('head', () => sdfPart(headSD, [-0.12, -0.1, -0.12], [0.12, 0.25, 0.16], 0.0065)), M.skin, rig.neck);
+  add(natGeo('gaiter', () => sdfPart(gaiterSD, [-0.12, -0.04, -0.1], [0.12, 0.13, 0.17], 0.006).translate(0, -0.068, -0.018)), M.buff, rig.neck, 0, 0.068, 0.018);
+  const hood = add(natGeo('hood', () => sdfPart((x, y, z) => hoodSD(x, y + 0.62, z - 0.06), [-0.24, -0.25, -0.2], [0.24, 0.24, 0.26], 0.0085, { uv: true, loose: 0.9 })), M.jacket, rig.spine, 0, 0.62, -0.06); rig.V.hood.push(hood);   // centred, so the flapping scales it in place
+  const shell = natGeo('boot', () => sdfPart(bootShellSD(), [-0.08, -0.16, -0.16], [0.08, 0.06, 0.25], 0.006)), sole = natGeo('sole', () => sdfPart(bootSoleSD, [-0.08, -0.175, -0.15], [0.08, -0.1, 0.25], 0.006));
+  const CUFF = BOOT_CUFF;
+  rig.legs.forEach((l, i) => {
+    add(shell, M.boot, l.ankle); add(sole, M.bootDark, l.ankle);
+    for (const st in CUFF) { const c = add(natGeo('cuff' + st, () => sdfPart(bootCuffSD(...CUFF[st]), [-0.1, -0.1, -0.12], [0.1, CUFF[st][0] + 0.03, 0.13], 0.006)), M.boot, l.ankle); c.userData.cuff = true; (rig.V.boot[st] = rig.V.boot[st] || []).push(c);
+      const ys = BOOT_BUCKLES[st]; rig.V.boot[st].push(add(natGeo('buckle' + st, () => sdfPart(buckleSD(st), [-0.1, Math.min(...ys) - 0.03, 0], [0.1, Math.max(...ys) + 0.03, 0.24], 0.0035)), M.accent, l.ankle)); }
+    rig.V.pockets.push(add(natGeo('pocket', () => sdfPart(pocketSD, [-0.05, -0.1, -0.08], [0.05, 0.1, 0.08], 0.005, { uv: true, loose: 0.45 })), M.pants, l.hip, (i ? -1 : 1) * 0.158, -0.27, 0.01));
+  });
+  rig.arms.forEach((a, i) => add(natGeo('glove' + i, () => sdfPart(gloveSD(i ? -1 : 1), [-0.08, -0.07, -0.085], [0.08, 0.13, 0.07], 0.0042)), M.glove, a.hand));
+  console.log(`smooth skier parts: ${(performance.now() - t0).toFixed(0)} ms`);
+}
+
+// ---------- crowds: the other skiers, walkers and skaters ----------
+// One body per kind (built at three levels of detail), every vertex skinned to up to four of 17 bones (the rig's 15 plus
+// a pole in each hand). Each frame the poses are turned into skinning matrices on the CPU and written into a float
+// texture, one row per person; the vertex shader reads its row and blends the matrices.
+var CROWDG = {}, CROWD = { ski: null }, _crM = new THREE.Matrix4(), _crT = new THREE.Matrix4(), _crR = new THREE.Matrix4(), _crE = new THREE.Euler(), _crQ = new THREE.Quaternion(), _crP = new THREE.Vector3(), _crS = new THREE.Vector3(), _crUp = new THREE.Vector3(0, 1, 0), _crZ = new THREE.Vector3();
+function crowdBase(kind, lod) {
+  const key = kind + lod; if (CROWDG[key]) return CROWDG[key];
+  const t0 = performance.now(), K = skRig(), H = [0.022, 0.034, 0.062][lod], ski = kind === 'ski', v = new THREE.Vector3();
+  const D = bodyCached(`crowd|${kind}|${lod}|${H}`, () => crowdBuild(kind, lod, H, K, ski, v));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(D.P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(D.N, 3)); g.setAttribute('color', new THREE.BufferAttribute(D.C, 3));
+  g.setAttribute('aPart', new THREE.BufferAttribute(D.Pa, 1)); g.setAttribute('aSkI', new THREE.BufferAttribute(D.SI, 4)); g.setAttribute('aSkW', new THREE.BufferAttribute(D.SW, 4));
+  g.setIndex(new THREE.BufferAttribute(D.P.length / 3 > 65535 ? D.I : Uint16Array.from(D.I), 1));
+  console.log(`crowd body ${kind}/${lod}: ${D.P.length / 3} vertices, ${D.I.length / 3} triangles, ${(performance.now() - t0).toFixed(0)} ms`);
+  return (CROWDG[key] = g);
+}
+function crowdBuild(kind, lod, H, K, ski, v) {
+  const parts = [];
+  const soft = (def, part, col) => parts.push({ f: def.f, w: def.w, part, col: new THREE.Color(col), lo: def.b0, hi: def.b1 });
+  const rigid = (f, bone, part, col, b0, b1, shade) => {
+    const e = K.inv[bone].elements, lo = [9, 9, 9], hi = [-9, -9, -9], q = [0, 0, 0];
+    for (let c = 0; c < 8; c++) { v.set(c & 1 ? b1[0] : b0[0], c & 2 ? b1[1] : b0[1], c & 4 ? b1[2] : b0[2]).applyMatrix4(K.M[bone]); for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], v.getComponent(k)); hi[k] = Math.max(hi[k], v.getComponent(k)); } }
+    const loc = (x, y, z) => { q[0] = e[0] * x + e[4] * y + e[8] * z + e[12]; q[1] = e[1] * x + e[5] * y + e[9] * z + e[13]; q[2] = e[2] * x + e[6] * y + e[10] * z + e[14]; return q; };
+    parts.push({ f: (x, y, z) => { loc(x, y, z); return f(q[0], q[1], q[2]); }, bone, part, col: new THREE.Color(col), lo, hi, loc, shade });
+  };
+  soft(jacketDef(ski ? 'parka' : 'puffer', true), 1, '#ffffff'); soft(pantsDef(ski ? 'baggy' : 'slim'), 2, '#ffffff');
+  const eyes = (x, y, z) => 1 - 0.75 * Math.exp(-((Math.abs(x) - 0.034) ** 2 + (y - 0.137) ** 2) / 0.00012) * sstep(0.07, 0.1, z), thick = lod ? 0.007 : 0;
+  rigid(headSD, 2, 0, '#e0ae8a', [-0.12, -0.14, -0.12], [0.12, 0.25, 0.16], ski ? null : eyes);
+  if (ski) { rigid(helmetSD, 2, 3, '#ffffff', [-0.16, 0.0, -0.18], [0.16, 0.3, 0.18]); rigid((x, y, z) => goggleSD(x, y, z) - thick, 2, 0, '#2b3038', [-0.16, 0.07, -0.02], [0.16, 0.19, 0.18]); rigid(gaiterSD, 2, 0, '#1e2530', [-0.12, -0.04, -0.1], [0.12, 0.13, 0.17]); }
+  else { rigid(beanieSD, 2, 3, '#ffffff', [-0.14, 0.03, -0.14], [0.14, 0.29, 0.15]); rigid(scarfSD, 2, 1, '#b8b8b8', [-0.12, -0.07, -0.11], [0.12, 0.07, 0.17]); }
+  for (const i of [0, 1]) rigid(gloveSD(i ? -1 : 1), 11 + i * 3, 0, '#18191c', [-0.08, -0.07, -0.085], [0.08, 0.13, 0.07]);
+  for (const i of [0, 1]) { const b = 5 + i * 3;
+    if (ski) { rigid(bootShellSD(), b, 0, '#d8dadd', [-0.08, -0.16, -0.16], [0.08, 0.06, 0.25]); rigid(bootCuffSD(0.15, 0.078, 0.075), b, 0, '#d8dadd', [-0.1, -0.1, -0.12], [0.1, 0.18, 0.13]); rigid(bootSoleSD, b, 0, '#2a2d33', [-0.08, -0.175, -0.15], [0.08, -0.1, 0.25]); }
+    else rigid(winterBootSD, b, 0, '#3b2c22', [-0.08, -0.13, -0.11], [0.08, 0.12, 0.2]);
+  }
+  const NP = parts.length, b0 = [9, 9, 9], b1 = [-9, -9, -9]; for (const p of parts) for (let k = 0; k < 3; k++) { b0[k] = Math.min(b0[k], p.lo[k]); b1[k] = Math.max(b1[k], p.hi[k]); }
+  let ARG = 0;
+  const f = (x, y, z) => { // nearest part; parts whose box is farther than the best so far are skipped
+    let best = Infinity, arg = 0;
+    for (let i = 0; i < NP; i++) { const p = parts[i], lb = Math.hypot(Math.max(p.lo[0] - x, 0, x - p.hi[0]), Math.max(p.lo[1] - y, 0, y - p.hi[1]), Math.max(p.lo[2] - z, 0, z - p.hi[2]));
+      if (lb >= best) continue; const d = lb > 0.2 ? lb : p.f(x, y, z); if (d < best) { best = d; arg = i; } }
+    ARG = arg; return best;
+  };
+  const m = sdfMesh(f, b0, b1, H), MP = m.P, NV = MP.length / 3, W = new Float64Array(17), e = H * 0.2;
+  const P = [], N = [], Cc = [], Pa = [], SI = [], SW = [], I = m.I.slice();
+  for (let i = 0; i < NV; i++) {
+    const x = MP[i * 3], y = MP[i * 3 + 1], z = MP[i * 3 + 2], gx = f(x + e, y, z) - f(x - e, y, z), gy = f(x, y + e, z) - f(x, y - e, z), gz = f(x, y, z + e) - f(x, y, z - e), gl = Math.hypot(gx, gy, gz) || 1;
+    f(x, y, z); const p = parts[ARG]; P.push(x, y, z); N.push(gx / gl, gy / gl, gz / gl);
+    let k = 1; if (p.shade) { const q = p.loc(x, y, z); k = p.shade(q[0], q[1], q[2]); } Cc.push(p.col.r * k, p.col.g * k, p.col.b * k); Pa.push(p.part);
+    if (p.bone !== undefined) { SI.push(p.bone, 0, 0, 0); SW.push(1, 0, 0, 0); continue; }
+    W.fill(0); p.w(x, y, z, W); const si = [0, 0, 0, 0], sw = [0, 0, 0, 0];
+    for (let j = 0; j < 4; j++) { let bi = 0, bw = -1; for (let b = 0; b < 17; b++) if (W[b] > bw) { bw = W[b]; bi = b; } si[j] = bi; sw[j] = Math.max(0, bw); W[bi] = -1; }
+    const t = sw[0] + sw[1] + sw[2] + sw[3] || 1; SI.push(...si); SW.push(sw[0] / t, sw[1] / t, sw[2] / t, sw[3] / t);
+  }
+  for (let t = 0; t < I.length; t += 3) { // face the triangles outwards
+    const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], wx = P[c] - P[a], wy = P[c + 1] - P[a + 1], wz = P[c + 2] - P[a + 2];
+    if ((uy * wz - uz * wy) * (N[a] + N[b] + N[c]) + (uz * wx - ux * wz) * (N[a + 1] + N[b + 1] + N[c + 1]) + (ux * wy - uy * wx) * (N[a + 2] + N[b + 2] + N[c + 2]) < 0) { const k = I[t + 1]; I[t + 1] = I[t + 2]; I[t + 2] = k; }
+  }
+  const addMesh = (g, color, bone) => { // a plain three geometry on one bone (skis, bindings, poles)
+    const base = P.length / 3, M = K.M[bone], nm = new THREE.Matrix3().getNormalMatrix(M), col = new THREE.Color(color), pa = g.attributes.position, na = g.attributes.normal;
+    for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i).applyMatrix4(M); P.push(v.x, v.y, v.z); v.fromBufferAttribute(na, i).applyMatrix3(nm).normalize(); N.push(v.x, v.y, v.z); Cc.push(col.r, col.g, col.b); Pa.push(0); SI.push(bone, 0, 0, 0); SW.push(1, 0, 0, 0); }
+    if (g.index) for (const x of g.index.array) I.push(base + x); else for (let i = 0; i < pa.count; i++) I.push(base + i);
+  };
+  if (ski) for (const i of [0, 1]) {
+    const b = 5 + i * 3, sg = new THREE.BoxGeometry(0.085, 0.02, 1.62, 1, 1, lod ? 4 : 10), sp = sg.attributes.position;
+    for (let k = 0; k < sp.count; k++) { const z = sp.getZ(k); if (z > 0.62) sp.setY(k, sp.getY(k) + (z - 0.62) ** 2 * 0.9); } sg.translate(0, -0.175, 0.03); sg.computeVertexNormals();
+    addMesh(sg, '#30343a', b); addMesh(new THREE.BoxGeometry(0.07, 0.05, 0.42).translate(0, -0.15, 0.04), '#22252a', b);
+    addMesh(new THREE.CylinderGeometry(0.0095, 0.006, 1.12, lod ? 4 : 6).translate(0, -0.6, 0), '#a7adb5', 15 + i);
+    if (lod < 2) addMesh(new THREE.CylinderGeometry(0.045, 0.045, 0.008, 10).translate(0, -1.08, 0), '#d9b83a', 15 + i);
+  }
+  return { P: Float32Array.from(P), N: Float32Array.from(N), C: Float32Array.from(Cc), Pa: Float32Array.from(Pa), SI: Float32Array.from(SI), SW: Float32Array.from(SW), I: Uint32Array.from(I) };
+}
+function crowdMaterial(tex, depth) {
+  const m = depth ? new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }) : new THREE.MeshLambertMaterial({ vertexColors: true });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uBones = { value: tex };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+uniform highp sampler2D uBones; attribute float aRow; attribute vec4 aSkI; attribute vec4 aSkW;${depth ? '' : ' attribute float aPart; attribute vec3 iJ; attribute vec3 iP; attribute vec3 iH;'}
+mat4 crowdBone(float i) { int x = int(i + 0.5) * 4, y = int(aRow + 0.5); return mat4(texelFetch(uBones, ivec2(x, y), 0), texelFetch(uBones, ivec2(x + 1, y), 0), texelFetch(uBones, ivec2(x + 2, y), 0), texelFetch(uBones, ivec2(x + 3, y), 0)); }
+mat4 crowdSkin() { mat4 m = aSkW.x * crowdBone(aSkI.x); if (aSkW.y > 0.0) m += aSkW.y * crowdBone(aSkI.y); if (aSkW.z > 0.0) m += aSkW.z * crowdBone(aSkI.z); if (aSkW.w > 0.0) m += aSkW.w * crowdBone(aSkI.w); return m; }`);
+    if (depth) sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = (crowdSkin() * vec4(transformed, 1.0)).xyz;');
+    else sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nmat4 cbM = crowdSkin(); objectNormal = normalize(mat3(cbM) * objectNormal);')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = (cbM * vec4(transformed, 1.0)).xyz;')
+      .replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb *= aPart < 0.5 ? vec3(1.0) : aPart < 1.5 ? iJ : aPart < 2.5 ? iP : iH;');
+  };
+  m.customProgramCacheKey = () => depth ? 'crowdD' : 'crowdL';
+  return m;
+}
+function makeCrowd(kind, max) {
+  const tex = new THREE.DataTexture(new Float32Array(68 * max * 4), 68, max, THREE.RGBAFormat, THREE.FloatType); tex.needsUpdate = true;
+  const mat = crowdMaterial(tex, false), dmat = crowdMaterial(tex, true);
+  const meshes = [0, 1, 2].map(lod => {
+    const b = crowdBase(kind, lod), g = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'color', 'aPart', 'aSkI', 'aSkW']) g.setAttribute(k, b.attributes[k]); g.setIndex(b.index);
+    g.setAttribute('aRow', new THREE.InstancedBufferAttribute(new Float32Array(max), 1)); for (const k of ['iJ', 'iP', 'iH']) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(max * 3).fill(1), 3));
+    const m = new THREE.InstancedMesh(g, mat, max); m.customDepthMaterial = dmat; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; m.count = 0; scene.add(m); return m;
+  });
+  return { kind, tex, data: tex.image.data, meshes, n: 0, c: [0, 0, 0], max };
+}
+function crowdPut(C, x, y, z, yaw, sc, P, cols, dist) {
+  if (C.n >= C.max) return -1; const row = C.n++;
+  crowdFK(P, C.data, row * 272);
+  const lod = dist < 26 && C.c[0] < 14 ? 0 : dist < 110 ? 1 : 2, m = C.meshes[lod], i = C.c[lod]++;
+  _crQ.setFromAxisAngle(_crUp, yaw); _crS.set(sc, sc, sc); _crM.compose(_crP.set(x, y, z), _crQ, _crS); m.setMatrixAt(i, _crM);
+  const g = m.geometry.attributes; g.aRow.array[i] = row; cols.j.toArray(g.iJ.array, i * 3); cols.p.toArray(g.iP.array, i * 3); cols.h.toArray(g.iH.array, i * 3);
+  return row;
+}
+function crowdEnd(C) {
+  C.meshes.forEach((m, l) => { m.count = C.c[l]; if (C.c[l]) { m.instanceMatrix.needsUpdate = true; const g = m.geometry.attributes; g.aRow.needsUpdate = g.iJ.needsUpdate = g.iP.needsUpdate = g.iH.needsUpdate = true; } });
+  if (C.n) C.tex.needsUpdate = true; C.n = 0; C.c[0] = C.c[1] = C.c[2] = 0;
+}
+// pose → skinning matrices (the same joints and angles as the player's applyPose)
+var CP = {};
+function cpReset() {
+  Object.assign(CP, { roll: 0, back: 0.03, kL: 0.5, kR: 0.5, lift: 0, pitch: 0.25, twist: 0, counter: 0, head: 0, nod: 0, sit: 0, kSit: 1.45, sitTh: 1.45, sitY: 0.09, foot: 0.165 });
+  for (const k of ['armF', 'abd', 'elbow', 'poleBack', 'splay', 'skiYaw', 'swing']) CP[k] = CP[k] || [0, 0];
+  CP.armF[0] = CP.armF[1] = 0.45; CP.abd[0] = CP.abd[1] = 0.3; CP.elbow[0] = CP.elbow[1] = 0.7; CP.poleBack[0] = CP.poleBack[1] = 0.5; CP.splay[0] = CP.splay[1] = 0.035; CP.skiYaw[0] = CP.skiYaw[1] = 0; CP.swing[0] = CP.swing[1] = 0;
+  return CP;
+}
+function crowdFK(P, out, off) {
+  const K = skRig(), W = K.W, O = K.O, L = 0.46, sit = P.sit;
+  const solve = (k, d) => k / 2 + Math.asin(clamp(d / (2 * L * Math.cos(k / 2)), -0.9, 0.9));
+  const rot = (j, par, o, x, y, z) => { _crE.set(x, y, z); _crR.makeRotationFromEuler(_crE); _crR.setPosition(o.x, o.y, o.z); W[j].multiplyMatrices(W[par], _crR); };
+  const kA = (P.kL + P.kR) / 2, thA = solve(kA, P.back), standH = 2 * L * Math.cos(kA / 2) * Math.cos(thA - kA / 2) + P.foot;
+  W[0].makeRotationZ(P.roll); _crT.makeTranslation(0, standH * (1 - sit) + P.sitY * sit + P.lift, -P.back * (1 - sit)); W[0].multiply(_crT);
+  rot(1, 0, O[1], P.pitch, P.twist, P.counter);
+  rot(2, 1, O[2], -P.pitch * 0.8 + P.nod, -P.twist * 0.7 + P.head, -P.counter * 0.8 - P.roll * 0.55);
+  for (let i = 0; i < 2; i++) {
+    const s = i ? -1 : 1, b = 3 + i * 3, k = i ? P.kR : P.kL; let th = solve(k, P.back), kk = k;
+    th = (th + P.swing[i]) * (1 - sit) + P.sitTh * sit; kk = kk * (1 - sit) + P.kSit * sit;
+    rot(b, 0, O[b], -th, 0, s * P.splay[i]); rot(b + 1, b, O[b + 1], kk, 0, 0); rot(b + 2, b + 1, O[b + 2], th - kk, P.skiYaw[i], -s * P.splay[i]);
+  }
+  for (let i = 0; i < 2; i++) {
+    const s = i ? -1 : 1, b = 9 + i * 3;
+    rot(b, 1, O[b], -P.armF[i], 0, s * P.abd[i]); rot(b + 1, b, O[b + 1], -P.elbow[i], 0, 0); rot(b + 2, b + 1, O[b + 2], 0, 0, 0);
+    rot(15 + i, b + 2, _crZ, P.poleBack[i] - (P.pitch - P.armF[i] - P.elbow[i]), 0, -s * P.abd[i] * 0.7);
+  }
+  for (let j = 0; j < 17; j++) { _crT.multiplyMatrices(W[j], K.inv[j]); const e = _crT.elements, o = off + j * 16; for (let k = 0; k < 16; k++) out[o + k] = e[k]; }
+}
+function aiSkiPose(o, t) { // carving with angulation and pole plants, queueing, the ski school's snowplough, sitting in the snow after a fall
+  const P = cpReset(), seed = (o.scale || 1) * 97 + (o.q || 0) * 1.7 + (o.i || 0) * 3.1;
+  if (o.fallen > 0) { P.sit = 1; P.sitTh = 1.2; P.kSit = 0.5; P.sitY = 0.13; P.pitch = -0.35; P.armF[0] = P.armF[1] = -0.6; P.abd[0] = P.abd[1] = 0.45; P.elbow[0] = P.elbow[1] = 0.15; P.poleBack[0] = P.poleBack[1] = 0.9; P.head = Math.sin(t * 0.7 + seed) * 0.35; return P; }
+  if (o.q !== undefined) { // waiting at the lift: weight shifting, looking around
+    const w = Math.sin(t * 0.4 + seed); P.kL = 0.17 + 0.05 * w; P.kR = 0.17 - 0.05 * w; P.pitch = 0.06; P.back = 0.01; P.roll = 0.025 * w;
+    P.armF[0] = P.armF[1] = 0.22; P.abd[0] = P.abd[1] = 0.2; P.elbow[0] = P.elbow[1] = 0.5; P.poleBack[0] = P.poleBack[1] = -0.2; P.splay[0] = P.splay[1] = 0.05;
+    P.head = 0.7 * Math.sin(t * 0.23 + seed) * sstep(0.3, 0.8, Math.sin(t * 0.11 + seed * 3)); return P;
+  }
+  if (o.i > 0) { // ski school kids: snowplough
+    P.skiYaw[0] = -0.24; P.skiYaw[1] = 0.24; P.splay[0] = P.splay[1] = 0.14; P.kL = P.kR = 0.6; P.pitch = 0.32; P.roll = (o.lean || 0) * 0.5;
+    P.armF[0] = P.armF[1] = 0.6; P.abd[0] = P.abd[1] = 0.38; P.elbow[0] = P.elbow[1] = 0.5; P.poleBack[0] = P.poleBack[1] = 0.25; return P;
+  }
+  const lean = o.lean || 0, sk = o.skill ?? 0.6, al = Math.abs(lean), inR = lean > 0, kb = 0.42 + 0.24 * (1 - sk);
+  P.roll = lean; P.kL = kb + (inR ? 0.07 : 0.4) * al; P.kR = kb + (inR ? 0.4 : 0.07) * al;
+  P.counter = -lean * (0.35 + 0.3 * sk); P.twist = lean * 0.3; P.pitch = 0.2 + 0.14 * (1 - sk); P.back = 0.02 + 0.04 * (1 - sk); P.head = -lean * 0.3;
+  const ph = o.phase || 0, m = ((ph % Math.PI) + Math.PI) % Math.PI, pl = Math.exp(-(((m - (Math.PI - 0.35)) / 0.32) ** 2)) * (0.4 + 0.6 * sk), arm = Math.sin(ph) > 0 ? 0 : 1;
+  P.armF[0] = P.armF[1] = 0.5; P.elbow[0] = P.elbow[1] = 0.72; P.poleBack[0] = P.poleBack[1] = 0.55;
+  P.armF[arm] += 0.42 * pl; P.elbow[arm] -= 0.25 * pl; P.poleBack[arm] -= 0.75 * pl;
+  P.armF[inR ? 1 : 0] += 0.15 * al; P.abd[inR ? 0 : 1] += 0.12 * al; P.splay[0] = P.splay[1] = 0.035 + 0.03 * al;
+  return P;
+}
+function walkPose(ph, moving, seed, t) {
+  const P = cpReset(); P.foot = 0.1; P.back = 0; P.poleBack[0] = P.poleBack[1] = 0; P.splay[0] = P.splay[1] = 0.03;
+  if (!moving) { const w = Math.sin(t * 0.35 + seed); P.kL = 0.05 + 0.06 * Math.max(0, w); P.kR = 0.05 + 0.06 * Math.max(0, -w); P.pitch = 0.03; P.roll = 0.02 * w; P.armF[0] = P.armF[1] = 0.06; P.abd[0] = P.abd[1] = 0.12; P.elbow[0] = P.elbow[1] = 0.25; P.head = 0.6 * Math.sin(t * 0.2 + seed) * sstep(0.2, 0.8, Math.sin(t * 0.09 + seed * 2)); return P; }
+  const s = Math.sin(ph), c = Math.cos(ph);
+  P.swing[0] = 0.36 * s; P.swing[1] = -0.36 * s; P.kL = 0.06 + 0.55 * Math.max(0, c) ** 2; P.kR = 0.06 + 0.55 * Math.max(0, -c) ** 2; P.lift = -0.012 * Math.abs(c);
+  P.armF[0] = -0.32 * s; P.armF[1] = 0.32 * s; P.abd[0] = P.abd[1] = 0.1; P.elbow[0] = 0.25 + 0.2 * Math.max(0, -s); P.elbow[1] = 0.25 + 0.2 * Math.max(0, s);
+  P.pitch = 0.05; P.twist = -0.07 * s; P.roll = 0.02 * c; P.counter = -0.02 * c; P.head = 0.15 * Math.sin(t * 0.3 + seed);
+  return P;
+}
+function skatePose(ph, seed) {
+  const P = cpReset(), s = Math.sin(ph); P.foot = 0.12; P.back = 0.04; P.poleBack[0] = P.poleBack[1] = 0;
+  P.pitch = 0.38; P.kL = 0.55 - 0.3 * Math.max(0, s); P.kR = 0.55 - 0.3 * Math.max(0, -s); P.splay[0] = 0.04 + 0.28 * Math.max(0, s); P.splay[1] = 0.04 + 0.28 * Math.max(0, -s);
+  P.roll = -0.1 * s; P.twist = 0.12 * s; P.armF[0] = 0.45 * s; P.armF[1] = -0.45 * s; P.abd[0] = P.abd[1] = 0.25; P.elbow[0] = P.elbow[1] = 0.45; P.head = -0.1 * s;
+  return P;
+}
+var CROWD_TMP = new Float32Array(17 * 16);
+function crowdBake(kind, lod, P, cols, xf) { // a still copy of a crowd body in one pose with its colours baked in, placed by xf
+  const b = crowdBase(kind, lod), n = b.attributes.position.count, A = b.attributes, Mx = CROWD_TMP; crowdFK(P, Mx, 0);
+  const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), col = new Float32Array(n * 3), tint = new Float32Array(n), e = xf ? xf.elements : null, nmat = xf ? new THREE.Matrix3().getNormalMatrix(xf).elements : null;
+  for (let i = 0; i < n; i++) {
+    const x = A.position.array[i * 3], y = A.position.array[i * 3 + 1], z = A.position.array[i * 3 + 2], nx = A.normal.array[i * 3], ny = A.normal.array[i * 3 + 1], nz = A.normal.array[i * 3 + 2];
+    let px = 0, py = 0, pz = 0, qx = 0, qy = 0, qz = 0;
+    for (let k = 0; k < 4; k++) { const w = A.aSkW.array[i * 4 + k]; if (!w) continue; const o = A.aSkI.array[i * 4 + k] * 16, m = Mx;
+      px += w * (m[o] * x + m[o + 4] * y + m[o + 8] * z + m[o + 12]); py += w * (m[o + 1] * x + m[o + 5] * y + m[o + 9] * z + m[o + 13]); pz += w * (m[o + 2] * x + m[o + 6] * y + m[o + 10] * z + m[o + 14]);
+      qx += w * (m[o] * nx + m[o + 4] * ny + m[o + 8] * nz); qy += w * (m[o + 1] * nx + m[o + 5] * ny + m[o + 9] * nz); qz += w * (m[o + 2] * nx + m[o + 6] * ny + m[o + 10] * nz); }
+    if (cols.noPoles && A.aSkI.array[i * 4] >= 15) px = py = pz = 0;                                   // poles left out: their triangles shrink to nothing
+    if (e) { const X = e[0] * px + e[4] * py + e[8] * pz + e[12], Y = e[1] * px + e[5] * py + e[9] * pz + e[13], Z = e[2] * px + e[6] * py + e[10] * pz + e[14]; px = X; py = Y; pz = Z;
+      const QX = nmat[0] * qx + nmat[3] * qy + nmat[6] * qz, QY = nmat[1] * qx + nmat[4] * qy + nmat[7] * qz, QZ = nmat[2] * qx + nmat[5] * qy + nmat[8] * qz; qx = QX; qy = QY; qz = QZ; }
+    const ql = Math.hypot(qx, qy, qz) || 1; pos[i * 3] = px; pos[i * 3 + 1] = py; pos[i * 3 + 2] = pz; nrm[i * 3] = qx / ql; nrm[i * 3 + 1] = qy / ql; nrm[i * 3 + 2] = qz / ql;
+    const pa = A.aPart.array[i]; tint[i] = pa > 0.5 && pa < 1.5 || pa > 2.5 ? 1 : 0; const c = pa < 0.5 ? null : pa < 1.5 ? cols.j : pa < 2.5 ? cols.p : cols.h;
+    col[i * 3] = A.color.array[i * 3] * (c ? c.r : 1); col[i * 3 + 1] = A.color.array[i * 3 + 1] * (c ? c.g : 1); col[i * 3 + 2] = A.color.array[i * 3 + 2] * (c ? c.b : 1);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aTint', new THREE.BufferAttribute(tint, 1)); g.setIndex(b.index.clone());
+  return g;
+}
+function mergeGeos(list) { // indexed geometries with position, normal and colour → one
+  let nv = 0, ni = 0; for (const g of list) { nv += g.attributes.position.count; ni += g.index.count; }
+  const pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), col = new Float32Array(nv * 3), tint = new Float32Array(nv), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let ov = 0, oi = 0;
+  for (const g of list) { pos.set(g.attributes.position.array, ov * 3); nrm.set(g.attributes.normal.array, ov * 3); col.set(g.attributes.color.array, ov * 3); if (g.attributes.aTint) tint.set(g.attributes.aTint.array, ov); const I = g.index.array; for (let k = 0; k < I.length; k++) idx[oi + k] = I[k] + ov; ov += g.attributes.position.count; oi += I.length; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aTint', new THREE.BufferAttribute(tint, 1)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+  return g;
+}
+function aiSkierGeometry() { // the race ghost and the ski patrol: a still skier in a carving stance
+  if (!AI.fullGeo) { const P = cpReset(); P.kL = P.kR = 0.55; P.pitch = 0.28; AI.fullGeo = crowdBake('ski', 0, P, { j: C('#ffffff'), p: C('#22262d'), h: C('#ffffff') }); }
+  return [];
+}
+function buildAI() {
+  CROWD.ski = makeCrowd('ski', 140); AI.mesh = CROWD.ski.meshes[0]; aiSkierGeometry();
+  for (let i = 0; i < AI.n; i++) AI.list.push({ dead: true });
+}
+function riderMaterial() { // the chair's instance colour tints jackets and helmets only (aTint), not faces, trousers or boots
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+  m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aTint;').replace('#include <color_vertex>', 'vColor = vec3(1.0); vColor *= color;\n#ifdef USE_INSTANCING_COLOR\n vColor *= mix(vec3(1.0), instanceColor.xyz, aTint);\n#endif'); };
+  m.customProgramCacheKey = () => 'riderTint'; return m;
+}
+function riderGeometry(lod = 2) { // two skiers sitting on a chair (jackets white: the instance colour tints them)
+  const P = cpReset(); P.sit = 1; P.pitch = -0.08; P.armF[0] = P.armF[1] = 0.55; P.elbow[0] = P.elbow[1] = 0.95; P.abd[0] = P.abd[1] = 0.12; P.poleBack[0] = P.poleBack[1] = 0.1; P.kSit = 1.3;
+  const cols = { j: C('#ffffff'), p: C('#22262d'), h: C('#ffffff') };
+  return mergeGeos([-0.9, 0.3].map(x => crowdBake('ski', lod, P, cols, new THREE.Matrix4().makeTranslation(x, -2.69, -0.04))));
+}
+function operatorGeometry() { const P = walkPose(0, false, 1, 0); return crowdBake('walk', 1, P, { j: C('#c8102e'), p: C('#20242b'), h: C('#1b1d22') }); }
+function passengerGeometry(cols) { const P = cpReset(); P.sit = 1; P.pitch = 0.05; P.armF[0] = P.armF[1] = 0.5; P.elbow[0] = P.elbow[1] = 1.0; P.abd[0] = P.abd[1] = 0.1; P.sitTh = 1.7; P.kSit = 1.65; P.head = (Math.random() - 0.5) * 0.8; cols.noPoles = true; return crowdBake('ski', 1, P, cols); }
+
+window.__body = { sdfBuild, sdfMesh, jacketDef, pantsDef, crowdBase, CROWDG, NATGEO, skRig };   // test hook
+
+var PASSMAT = null;
+
 // ================= animation =================
 // Poses are driven by the physics (sideways acceleration -> inclination, load -> knee flex, vertical
 // acceleration -> absorption) and every joint follows its target through a critically damped spring.
@@ -7972,7 +8455,7 @@ addEventListener('resize', resize);
   prepBuildings(); clearLiftStations(); markLandmarkBuildings();
   for (const b of buildings) if (!b.removed) buildBuildingGeometry(b);
   await stage('Erecting pylons, stations and ropes…', 80);
-  buildLiftStatics(); buildCarriers(); buildLandmarks(); buildParkMeshes();
+  await bodyCacheLoad(); buildLiftStatics(); buildCarriers(); buildLandmarks(); buildParkMeshes();
   await stage('Planting piste markers and forests…', 88);
   buildClearMask(); buildPisteDetails(); buildSigns(); buildTours(); buildEdgeDetails(); buildStationDetails(); buildRaces(); finalizeChunks();
   buildFar(); buildNearGeometry(); buildTreeMesh(); buildAI(); buildCats(); buildAvalanche(); rollDanger(); buildGearVisuals(); buildWindFx(); buildWells(); buildPedestrians(); buildLarches(); buildRocks(); buildVillageProps(); buildLandmarkDetails(); buildLakeLife(); buildLiftExtras(); buildP5();
